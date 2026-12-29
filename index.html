@@ -8,7 +8,7 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
     body {
-      background: #0b1020;
+      background: radial-gradient(circle at 50% 0%, #1e1b4b 0%, #090d1a 55%, #04060d 100%);
       color: #eef3ff;
       font-family: system-ui, -apple-system, sans-serif;
       display: flex;
@@ -27,28 +27,31 @@
       padding: 10px 14px;
       gap: 8px;
       font-size: 14px;
-      background: rgba(20, 29, 58, 0.85);
-      border-bottom: 1px solid rgba(255,255,255,0.08);
+      background: rgba(10, 15, 32, 0.82);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(125, 211, 252, 0.18);
     }
-    .stats { display: flex; gap: 12px; flex-wrap: wrap; }
+    .stats { display: flex; gap: 14px; flex-wrap: wrap; }
     .actions { display: flex; gap: 6px; }
     button {
-      background: #2563eb;
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
       color: #fff;
       border: none;
-      border-radius: 8px;
-      padding: 6px 10px;
+      border-radius: 9px;
+      padding: 6px 11px;
       font-size: 13px;
       cursor: pointer;
+      box-shadow: 0 4px 16px rgba(99, 102, 241, 0.35);
     }
-    button.secondary { background: #334155; }
-    button:active { transform: scale(0.97); }
+    button.secondary { background: rgba(30, 41, 59, 0.92); border: 1px solid rgba(148, 163, 184, 0.2); box-shadow: none; }
+    button:active { transform: scale(0.96); }
     canvas {
-      background: linear-gradient(180deg, #0f172a 0%, #1e1b4b 100%);
-      border-radius: 12px;
+      background: #060913;
+      border-radius: 16px;
       max-width: 96vw;
       max-height: 68vh;
-      box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+      border: 1px solid rgba(125, 211, 252, 0.26);
+      box-shadow: 0 22px 55px rgba(0, 0, 0, 0.72), 0 0 38px rgba(56, 189, 248, 0.14);
     }
     .controls {
       width: 100%;
@@ -63,23 +66,30 @@
       width: 68px;
       height: 54px;
       font-size: 20px;
-      border-radius: 12px;
-      background: rgba(51, 65, 85, 0.9);
+      border-radius: 13px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
     }
-    .ctrl-btn.jump { width: 96px; background: #16a34a; }
+    .ctrl-btn.jump {
+      width: 100px;
+      background: linear-gradient(135deg, #16a34a, #06b6d4);
+      box-shadow: 0 6px 20px rgba(6, 182, 212, 0.35);
+    }
     #status {
       position: fixed;
-      top: 56px;
+      top: 58px;
       left: 50%;
       transform: translateX(-50%);
-      background: rgba(15, 23, 42, 0.92);
-      border: 1px solid rgba(255,255,255,0.16);
-      padding: 6px 14px;
+      background: rgba(10, 15, 32, 0.94);
+      border: 1px solid rgba(125, 211, 252, 0.38);
+      padding: 6px 16px;
       border-radius: 999px;
       font-size: 13px;
       opacity: 0;
       transition: opacity 0.2s;
       pointer-events: none;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     }
     #status.show { opacity: 1; }
   </style>
@@ -116,6 +126,7 @@
     }
 
     const TOTAL_LEVELS = 36;
+    const LEVEL_REWARD = 0.5;
     const STORAGE_KEY = "star_jumper_save_v1";
 
     const canvas = document.getElementById("game");
@@ -130,15 +141,40 @@
     let currentLevel = 1;
     let levelData = null;
     let statusTimer = null;
+    let shakeTime = 0;
+    let shootingStarTimer = 140;
+
+    const particles = [];
+    const floatingTexts = [];
+    const shootingStars = [];
+    const trail = [];
+    const bgStars = Array.from({ length: 110 }, (_, i) => ({
+      x: (i * 113) % 1600,
+      y: (i * 67) % 380,
+      r: (i % 3) * 0.75 + 0.6,
+      speed: 0.08 + (i % 5) * 0.06,
+      phase: i * 0.63,
+      hue: i % 6 === 0 ? "#7dd3fc" : i % 9 === 0 ? "#fde68a" : "#e2e8f0"
+    }));
+    const farMountains = Array.from({ length: 18 }, (_, i) => ({
+      x: i * 160,
+      w: 220 + (i % 3) * 60,
+      h: 65 + (i % 4) * 28
+    }));
 
     const input = { left: false, right: false, jumpPressed: false };
 
     const player = {
       x: 40, y: 260, w: 28, h: 36,
       vx: 0, vy: 0,
+      facing: 1,
+      runPhase: 0,
       onGround: false,
       groundPlat: null
     };
+
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    const roundHalf = (v) => Math.round(v * 2) / 2;
 
     function showStatus(text) {
       statusEl.textContent = text;
@@ -147,8 +183,24 @@
       statusTimer = setTimeout(() => statusEl.classList.remove("show"), 1800);
     }
 
-    function clamp(v, min, max) {
-      return Math.max(min, Math.min(max, v));
+    function spawnParticles(x, y, color, count = 12, speed = 3.2) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = (0.35 + Math.random() * 0.9) * speed;
+        particles.push({
+          x, y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd - 0.8,
+          life: 1,
+          decay: 0.022 + Math.random() * 0.03,
+          size: 2.2 + Math.random() * 3.6,
+          color
+        });
+      }
+    }
+
+    function spawnFloatingText(x, y, text, color) {
+      floatingTexts.push({ x, y, text, color, life: 1 });
     }
 
     function loadSave(cb) {
@@ -158,7 +210,7 @@
           const parsed = JSON.parse(localRaw);
           saveData = {
             level: clamp(Number(parsed.level) || 1, 1, TOTAL_LEVELS),
-            stars: Math.max(0, Number(parsed.stars) || 0),
+            stars: Math.max(0, roundHalf(Number(parsed.stars) || 0)),
             unlocked: clamp(Number(parsed.unlocked) || 1, 1, TOTAL_LEVELS)
           };
         } catch {}
@@ -173,7 +225,7 @@
               const cloudUnlocked = clamp(Number(cloud.unlocked) || cloudLevel, 1, TOTAL_LEVELS);
               saveData = {
                 level: Math.max(saveData.level, cloudLevel),
-                stars: Math.max(saveData.stars, Number(cloud.stars) || 0),
+                stars: Math.max(saveData.stars, roundHalf(Number(cloud.stars) || 0)),
                 unlocked: Math.max(saveData.unlocked, cloudUnlocked)
               };
               localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
@@ -189,6 +241,7 @@
     function persistSave(sendToBot = false) {
       saveData.level = clamp(currentLevel, 1, TOTAL_LEVELS);
       saveData.unlocked = Math.max(saveData.unlocked, saveData.level);
+      saveData.stars = roundHalf(saveData.stars);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
 
       if (tg && tg.CloudStorage) {
@@ -223,17 +276,14 @@
 
       let cursorX = 210;
       let prevY = 330;
-      let idx = 0;
 
       while (cursorX < length - 260) {
-        idx++;
         const w = Math.max(76, 136 - num * 1.1 + (rand() * 34 - 17));
         const gap = 58 + Math.min(55, num * 0.9) + rand() * 34;
         const y = clamp(prevY + (rand() * 120 - 60), 155, 345);
 
         const moveChance = Math.min(0.85, 0.25 + num * 0.02);
-        let type = "static";
-        let ampX = 0, ampY = 0, speed = 0;
+        let type = "static", ampX = 0, ampY = 0, speed = 0;
 
         if (rand() < moveChance) {
           if (num >= 6 && rand() < 0.38) {
@@ -248,19 +298,9 @@
         }
 
         platforms.push({
-          x: cursorX,
-          y,
-          w,
-          h: 20,
-          type,
-          baseX: cursorX,
-          baseY: y,
-          ampX,
-          ampY,
-          speed,
-          phase: rand() * Math.PI * 2,
-          dx: 0,
-          dy: 0
+          x: cursorX, y, w, h: 20, type,
+          baseX: cursorX, baseY: y, ampX, ampY, speed,
+          phase: rand() * Math.PI * 2, dx: 0, dy: 0
         });
 
         cursorX += w + gap;
@@ -270,14 +310,8 @@
       const goalX = length - 120;
       const goalY = clamp(prevY - 35, 160, 310);
       platforms.push({
-        x: goalX - 45,
-        y: goalY + 42,
-        w: 140,
-        h: 24,
-        type: "static",
-        baseX: goalX - 45,
-        baseY: goalY + 42,
-        ampX: 0, ampY: 0, speed: 0, phase: 0, dx: 0, dy: 0
+        x: goalX - 45, y: goalY + 42, w: 140, h: 24, type: "static",
+        baseX: goalX - 45, baseY: goalY + 42, ampX: 0, ampY: 0, speed: 0, phase: 0, dx: 0, dy: 0
       });
 
       const stars = [];
@@ -285,12 +319,8 @@
         if (i % 2 === 1 || num <= 5) {
           const p = platforms[i];
           stars.push({
-            platIndex: i,
-            offsetX: p.w / 2,
-            offsetY: -34,
-            x: p.x + p.w / 2,
-            y: p.y - 34,
-            collected: false
+            platIndex: i, offsetX: p.w / 2, offsetY: -34,
+            x: p.x + p.w / 2, y: p.y - 34, collected: false
           });
         }
       }
@@ -302,38 +332,21 @@
           const pIdx = 1 + Math.floor(rand() * (platforms.length - 3));
           const p = platforms[pIdx];
           if (p && p.type === "static" && p.w >= 95) {
-            spikes.push({
-              platIndex: pIdx,
-              offsetX: p.w * 0.5,
-              x: p.x + p.w * 0.5,
-              y: p.y,
-              w: 22,
-              h: 14
-            });
+            spikes.push({ platIndex: pIdx, offsetX: p.w * 0.5, x: p.x + p.w * 0.5, y: p.y, w: 22, h: 14 });
           }
         }
       }
 
-      return {
-        num,
-        length,
-        platforms,
-        stars,
-        spikes,
-        goal: { x: goalX, y: goalY, r: 22 },
-        cameraX: 0
-      };
+      return { num, length, platforms, stars, spikes, goal: { x: goalX, y: goalY, r: 22 }, cameraX: 0 };
     }
 
     function startLevel(num, savePos = true) {
       currentLevel = clamp(num, 1, TOTAL_LEVELS);
       levelData = buildLevel(currentLevel);
-      player.x = 40;
-      player.y = 280;
-      player.vx = 0;
-      player.vy = 0;
-      player.onGround = false;
-      player.groundPlat = null;
+      player.x = 40; player.y = 280;
+      player.vx = 0; player.vy = 0;
+      player.onGround = false; player.groundPlat = null;
+      trail.length = 0;
       if (savePos) persistSave(false);
       updateHud();
       showStatus(`Уровень ${currentLevel}`);
@@ -341,39 +354,73 @@
 
     function updateHud() {
       uiLevel.textContent = currentLevel;
-      uiStars.textContent = saveData.stars;
+      uiStars.textContent = Number.isInteger(saveData.stars) ? saveData.stars : saveData.stars.toFixed(1);
     }
 
     function updatePlatforms(now) {
       for (const p of levelData.platforms) {
-        const prevX = p.x;
-        const prevY = p.y;
-
-        if (p.type === "horizontal") {
-          p.x = p.baseX + Math.sin(now * p.speed + p.phase) * p.ampX;
-        } else if (p.type === "vertical") {
-          p.y = p.baseY + Math.sin(now * p.speed + p.phase) * p.ampY;
-        }
-
+        const prevX = p.x, prevY = p.y;
+        if (p.type === "horizontal") p.x = p.baseX + Math.sin(now * p.speed + p.phase) * p.ampX;
+        else if (p.type === "vertical") p.y = p.baseY + Math.sin(now * p.speed + p.phase) * p.ampY;
         p.dx = p.x - prevX;
         p.dy = p.y - prevY;
       }
-
       for (const s of levelData.stars) {
         const p = levelData.platforms[s.platIndex];
-        if (p) {
-          s.x = p.x + s.offsetX;
-          s.y = p.y + s.offsetY;
-        }
+        if (p) { s.x = p.x + s.offsetX; s.y = p.y + s.offsetY; }
       }
-
       for (const sp of levelData.spikes) {
         const p = levelData.platforms[sp.platIndex];
-        if (p) {
-          sp.x = p.x + sp.offsetX;
-          sp.y = p.y;
-        }
+        if (p) { sp.x = p.x + sp.offsetX; sp.y = p.y; }
       }
+    }
+
+    function updateEffects() {
+      if (Math.abs(player.vx) > 0.7 || !player.onGround) {
+        trail.push({ x: player.x + player.w / 2, y: player.y + player.h / 2, life: 0.65 });
+        if (trail.length > 16) trail.shift();
+      }
+      for (let i = trail.length - 1; i >= 0; i--) {
+        trail[i].life -= 0.048;
+        if (trail[i].life <= 0) trail.splice(i, 1);
+      }
+
+      shootingStarTimer -= 1;
+      if (shootingStarTimer <= 0) {
+        shootingStars.push({
+          x: Math.random() * canvas.width * 0.8 + 60,
+          y: Math.random() * 140 + 15,
+          vx: -6.5 - Math.random() * 3,
+          vy: 2.2 + Math.random() * 1.6,
+          life: 1
+        });
+        shootingStarTimer = 180 + Math.floor(Math.random() * 220);
+      }
+      for (let i = shootingStars.length - 1; i >= 0; i--) {
+        const ss = shootingStars[i];
+        ss.x += ss.vx;
+        ss.y += ss.vy;
+        ss.life -= 0.024;
+        if (ss.life <= 0) shootingStars.splice(i, 1);
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.vy += 0.12;
+        pt.life -= pt.decay;
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y -= 0.9;
+        ft.life -= 0.02;
+        if (ft.life <= 0) floatingTexts.splice(i, 1);
+      }
+
+      if (shakeTime > 0) shakeTime -= 1;
     }
 
     function updatePlayer(now) {
@@ -384,22 +431,25 @@
         player.y += player.groundPlat.dy;
       }
 
-      const accel = 0.75;
-      const maxSpeed = 5.4;
-      if (input.left) player.vx = Math.max(-maxSpeed, player.vx - accel);
-      else if (input.right) player.vx = Math.min(maxSpeed, player.vx + accel);
+      const accel = 0.75, maxSpeed = 5.4;
+      if (input.left) { player.vx = Math.max(-maxSpeed, player.vx - accel); player.facing = -1; }
+      else if (input.right) { player.vx = Math.min(maxSpeed, player.vx + accel); player.facing = 1; }
       else player.vx *= player.onGround ? 0.78 : 0.92;
+
+      if (player.onGround && Math.abs(player.vx) > 0.4) player.runPhase += Math.abs(player.vx) * 0.18;
 
       if (input.jumpPressed && player.onGround) {
         player.vy = -12.6;
         player.onGround = false;
         player.groundPlat = null;
+        spawnParticles(player.x + player.w / 2, player.y + player.h, "#7dd3fc", 12, 2.7);
       }
       input.jumpPressed = false;
 
       player.vy = Math.min(14, player.vy + 0.58);
 
       const prevBottom = player.y + player.h;
+      const wasOnGround = player.onGround;
       player.x += player.vx;
       player.y += player.vy;
 
@@ -417,25 +467,24 @@
         }
       }
 
+      if (landedPlat && !wasOnGround) {
+        spawnParticles(player.x + player.w / 2, player.y + player.h, "#38bdf8", 8, 2.1);
+      }
+
       player.onGround = Boolean(landedPlat);
       player.groundPlat = landedPlat;
 
       for (const s of levelData.stars) {
-        if (!s.collected) {
-          const dx = (player.x + player.w / 2) - s.x;
-          const dy = (player.y + player.h / 2) - s.y;
-          if (Math.hypot(dx, dy) < 26) {
-            s.collected = true;
-            saveData.stars += 1;
-            persistSave(false);
-          }
+        if (!s.collected && Math.hypot((player.x + player.w / 2) - s.x, (player.y + player.h / 2) - s.y) < 26) {
+          s.collected = true;
+          spawnParticles(s.x, s.y, "#facc15", 16, 3.6);
         }
       }
 
       for (const sp of levelData.spikes) {
-        const hitX = player.x + player.w - 4 > sp.x - sp.w / 2 && player.x + 4 < sp.x + sp.w / 2;
-        const hitY = player.y + player.h > sp.y - sp.h && player.y < sp.y;
-        if (hitX && hitY) {
+        if (player.x + player.w - 4 > sp.x - sp.w / 2 && player.x + 4 < sp.x + sp.w / 2 && player.y + player.h > sp.y - sp.h && player.y < sp.y) {
+          shakeTime = 12;
+          spawnParticles(player.x + player.w / 2, player.y + player.h / 2, "#ef4444", 22, 4.2);
           showStatus("Шипы! Рестарт уровня");
           startLevel(currentLevel, true);
           return;
@@ -443,21 +492,22 @@
       }
 
       if (player.y > canvas.height + 60) {
+        shakeTime = 10;
         showStatus("Падение! Рестарт уровня");
         startLevel(currentLevel, true);
         return;
       }
 
       const g = levelData.goal;
-      const distGoal = Math.hypot((player.x + player.w / 2) - g.x, (player.y + player.h / 2) - g.y);
-      if (distGoal < g.r + 22) {
+      if (Math.hypot((player.x + player.w / 2) - g.x, (player.y + player.h / 2) - g.y) < g.r + 22) {
+        spawnParticles(g.x, g.y, "#4ade80", 28, 4.6);
+        saveData.stars = roundHalf(saveData.stars + LEVEL_REWARD);
+        spawnFloatingText(g.x, g.y - 18, "+0.5 ★", "#fde047");
         if (currentLevel < TOTAL_LEVELS) {
           currentLevel += 1;
-          saveData.stars += 3;
           persistSave(true);
           startLevel(currentLevel, true);
         } else {
-          saveData.stars += 10;
           persistSave(true);
           showStatus("Все 36 уровней пройдены!");
           startLevel(1, true);
@@ -466,56 +516,252 @@
 
       const targetCam = clamp(player.x - canvas.width * 0.35, 0, Math.max(0, levelData.length - canvas.width));
       levelData.cameraX += (targetCam - levelData.cameraX) * 0.12;
+      updateEffects();
     }
 
-    function draw() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.save();
-      ctx.translate(-levelData.cameraX, 0);
+    function drawBackground(now) {
+      const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      grad.addColorStop(0, "#050816");
+      grad.addColorStop(0.5, "#16113a");
+      grad.addColorStop(1, "#091326");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      for (const p of levelData.platforms) {
-        ctx.fillStyle = p.type === "static" ? "#3b82f6" : "#06b6d4";
+      // Большая планета на горизонте
+      const px = 590 - levelData.cameraX * 0.05;
+      const py = 92;
+      const pGrad = ctx.createRadialGradient(px - 18, py - 18, 8, px, py, 54);
+      pGrad.addColorStop(0, "#c4b5fd");
+      pGrad.addColorStop(0.55, "#6d28d9");
+      pGrad.addColorStop(1, "#1e1b4b");
+      ctx.fillStyle = pGrad;
+      ctx.beginPath();
+      ctx.arc(px, py, 48, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Туманности
+      const neb1 = ctx.createRadialGradient(170 - levelData.cameraX * 0.12, 85, 10, 170 - levelData.cameraX * 0.12, 85, 220);
+      neb1.addColorStop(0, "rgba(56, 189, 248, 0.2)");
+      neb1.addColorStop(1, "rgba(56, 189, 248, 0)");
+      ctx.fillStyle = neb1;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const neb2 = ctx.createRadialGradient(480 - levelData.cameraX * 0.18, 260, 15, 480 - levelData.cameraX * 0.18, 260, 240);
+      neb2.addColorStop(0, "rgba(236, 72, 153, 0.14)");
+      neb2.addColorStop(1, "rgba(236, 72, 153, 0)");
+      ctx.fillStyle = neb2;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Звёзды
+      for (const st of bgStars) {
+        const sx = ((st.x - levelData.cameraX * st.speed) % canvas.width + canvas.width) % canvas.width;
+        const alpha = 0.3 + 0.65 * (0.5 + 0.5 * Math.sin(now * 0.003 + st.phase));
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = st.hue;
         ctx.beginPath();
-        ctx.roundRect(p.x, p.y, p.w, p.h, 6);
+        ctx.arc(sx, st.y, st.r, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.globalAlpha = 1;
 
-      ctx.fillStyle = "#ef4444";
-      for (const sp of levelData.spikes) {
+      // Падающие звёзды
+      for (const ss of shootingStars) {
+        ctx.strokeStyle = `rgba(224, 242, 254, ${ss.life.toFixed(2)})`;
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(sp.x - sp.w / 2, sp.y);
-        ctx.lineTo(sp.x, sp.y - sp.h);
-        ctx.lineTo(sp.x + sp.w / 2, sp.y);
+        ctx.moveTo(ss.x, ss.y);
+        ctx.lineTo(ss.x - ss.vx * 4.5, ss.y - ss.vy * 4.5);
+        ctx.stroke();
+      }
+
+      // Дальний силуэт гор/хребта
+      ctx.fillStyle = "rgba(15, 23, 42, 0.68)";
+      for (const m of farMountains) {
+        const mx = ((m.x - levelData.cameraX * 0.25) % 1440 + 1440) % 1440 - 180;
+        ctx.beginPath();
+        ctx.moveTo(mx, canvas.height);
+        ctx.lineTo(mx + m.w * 0.5, canvas.height - m.h);
+        ctx.lineTo(mx + m.w, canvas.height);
         ctx.closePath();
         ctx.fill();
       }
+    }
 
+    function draw(now) {
+      drawBackground(now);
+
+      ctx.save();
+      const shakeX = shakeTime > 0 ? (Math.random() - 0.5) * 8 : 0;
+      const shakeY = shakeTime > 0 ? (Math.random() - 0.5) * 8 : 0;
+      ctx.translate(-levelData.cameraX + shakeX, shakeY);
+
+      // Платформы
+      for (const p of levelData.platforms) {
+        ctx.save();
+        ctx.shadowColor = p.type === "static" ? "#3b82f6" : "#22d3ee";
+        ctx.shadowBlur = 14;
+        const pGrad = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
+        if (p.type === "static") {
+          pGrad.addColorStop(0, "#60a5fa");
+          pGrad.addColorStop(1, "#1e3a8a");
+        } else {
+          pGrad.addColorStop(0, "#67e8f9");
+          pGrad.addColorStop(1, "#0e7490");
+        }
+        ctx.fillStyle = pGrad;
+        ctx.beginPath();
+        ctx.roundRect(p.x, p.y, p.w, p.h, 8);
+        ctx.fill();
+
+        // Верхний блик и индикатор движения
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+        ctx.fillRect(p.x + 6, p.y + 2, p.w - 12, 3);
+        if (p.type !== "static") {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
+          const dotX = p.x + p.w / 2 + Math.sin(now * 0.008) * 14;
+          ctx.beginPath();
+          ctx.arc(dotX, p.y + p.h / 2 + 1, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Шипы
+      const pulse = 1 + Math.sin(now * 0.008) * 0.1;
+      for (const sp of levelData.spikes) {
+        ctx.save();
+        ctx.shadowColor = "#f43f5e";
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = "#fb7185";
+        ctx.beginPath();
+        ctx.moveTo(sp.x - sp.w / 2, sp.y);
+        ctx.lineTo(sp.x, sp.y - sp.h * pulse);
+        ctx.lineTo(sp.x + sp.w / 2, sp.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Звёзды
       for (const s of levelData.stars) {
         if (s.collected) continue;
-        ctx.fillStyle = "#facc15";
+        const bob = Math.sin(now * 0.005 + s.x * 0.05) * 4;
+        ctx.save();
+        ctx.translate(s.x, s.y + bob);
+        ctx.rotate(now * 0.0025);
+        ctx.shadowColor = "#facc15";
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = "#fde047";
         ctx.beginPath();
-        ctx.arc(s.x, s.y, 9, 0, Math.PI * 2);
+        for (let i = 0; i < 10; i++) {
+          const r = i % 2 === 0 ? 11.5 : 4.8;
+          const ang = (i * Math.PI) / 5;
+          if (i === 0) ctx.moveTo(Math.cos(ang) * r, Math.sin(ang) * r);
+          else ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Портал финиша
+      const g = levelData.goal;
+      const ringR = g.r + 6 + Math.sin(now * 0.006) * 4;
+      ctx.save();
+      ctx.strokeStyle = "rgba(74, 222, 128, 0.35)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.translate(g.x, g.y);
+      ctx.rotate(now * 0.003);
+      ctx.shadowColor = "#4ade80";
+      ctx.shadowBlur = 22;
+      ctx.strokeStyle = "#4ade80";
+      ctx.lineWidth = 4;
+      ctx.setLineDash([12, 7]);
+      ctx.beginPath();
+      ctx.arc(0, 0, g.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // След игрока
+      for (const tr of trail) {
+        ctx.fillStyle = `rgba(125, 211, 252, ${(tr.life * 0.38).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(tr.x, tr.y, 10 * tr.life, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      const g = levelData.goal;
-      ctx.strokeStyle = "#4ade80";
-      ctx.lineWidth = 4;
+      // Игрок
+      const legSwing = player.onGround && Math.abs(player.vx) > 0.4 ? Math.sin(player.runPhase) * 4 : 0;
+      ctx.save();
+      ctx.strokeStyle = "#7dd3fc";
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2);
+      ctx.moveTo(player.x + player.w / 2, player.y);
+      ctx.lineTo(player.x + player.w / 2 - player.facing * 4, player.y - 9);
       ctx.stroke();
-
-      ctx.fillStyle = "#f8fafc";
+      ctx.fillStyle = "#fde047";
       ctx.beginPath();
-      ctx.roundRect(player.x, player.y, player.w, player.h, 7);
+      ctx.arc(player.x + player.w / 2 - player.facing * 4, player.y - 10, 3, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.shadowColor = "#38bdf8";
+      ctx.shadowBlur = 18;
+      const plGrad = ctx.createLinearGradient(player.x, player.y, player.x, player.y + player.h);
+      plGrad.addColorStop(0, "#ffffff");
+      plGrad.addColorStop(1, "#7dd3fc");
+      ctx.fillStyle = plGrad;
+      ctx.beginPath();
+      ctx.roundRect(player.x, player.y, player.w, player.h - 4, 8);
+      ctx.fill();
+
+      // Ножки
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.roundRect(player.x + 5 + legSwing * 0.5, player.y + player.h - 7, 6, 7, 3);
+      ctx.roundRect(player.x + player.w - 11 - legSwing * 0.5, player.y + player.h - 7, 6, 7, 3);
+      ctx.fill();
+
+      // Глаза
+      const eyeOffset = player.facing > 0 ? 5 : -5;
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.arc(player.x + player.w / 2 + eyeOffset - 4, player.y + 13, 2.6, 0, Math.PI * 2);
+      ctx.arc(player.x + player.w / 2 + eyeOffset + 4, player.y + 13, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Частицы
+      for (const pt of particles) {
+        ctx.globalAlpha = Math.max(0, pt.life);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Всплывающий текст (+0.5 ★)
+      for (const ft of floatingTexts) {
+        ctx.globalAlpha = Math.max(0, ft.life);
+        ctx.fillStyle = ft.color;
+        ctx.font = "bold 13px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(ft.text, ft.x, ft.y);
+      }
+      ctx.globalAlpha = 1;
 
       ctx.restore();
     }
 
     function loop(now) {
       updatePlayer(now);
-      draw();
+      draw(now);
       requestAnimationFrame(loop);
     }
 
