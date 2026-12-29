@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Star Jumper</title>
+  <title>Star Jumper — Чубрик</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
     body {
-      background: #070b18;
+      background: radial-gradient(circle at 50% 0%, #1e1b4b 0%, #090d1a 58%, #04060d 100%);
       color: #eef3ff;
-      font-family: system-ui, -apple-system, sans-serif;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -20,39 +20,81 @@
     }
     header {
       width: 100%;
-      max-width: 720px;
+      max-width: 740px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       padding: 10px 14px;
-      gap: 8px;
-      font-size: 14px;
-      background: #0f172a;
-      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+      margin-top: 6px;
+      gap: 10px;
+      font-size: 13.5px;
+      background: rgba(12, 18, 38, 0.78);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(125, 211, 252, 0.2);
+      border-radius: 16px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
     }
-    .stats { display: flex; gap: 12px; flex-wrap: wrap; }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      color: #bae6fd;
+      white-space: nowrap;
+    }
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #38bdf8, #facc15);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+    }
+    .stats {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .pill {
+      background: rgba(30, 41, 59, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 10px;
+      padding: 4px 9px;
+      white-space: nowrap;
+    }
+    .pill strong { color: #fde047; }
     .actions { display: flex; gap: 6px; }
     button {
-      background: #2563eb;
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
       color: #fff;
       border: none;
-      border-radius: 9px;
-      padding: 6px 11px;
+      border-radius: 10px;
+      padding: 7px 12px;
       font-size: 13px;
+      font-weight: 600;
       cursor: pointer;
+      box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
+      transition: transform 0.12s ease, filter 0.12s ease;
     }
-    button.secondary { background: #334155; }
-    button:active { transform: scale(0.96); }
+    button:hover { filter: brightness(1.08); }
+    button.secondary {
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(125, 211, 252, 0.24);
+      box-shadow: none;
+    }
+    button:active { transform: scale(0.95); }
     canvas {
       background: #060913;
-      border-radius: 14px;
+      border-radius: 18px;
       max-width: 96vw;
-      max-height: 68vh;
-      border: 1px solid rgba(125, 211, 252, 0.25);
+      max-height: 67vh;
+      border: 1px solid rgba(125, 211, 252, 0.28);
+      box-shadow: 0 22px 55px rgba(0, 0, 0, 0.72), 0 0 38px rgba(56, 189, 248, 0.15);
     }
     .controls {
       width: 100%;
-      max-width: 720px;
+      max-width: 740px;
       display: flex;
       justify-content: space-between;
       padding: 10px 14px 16px;
@@ -60,37 +102,54 @@
     }
     .pad { display: flex; gap: 8px; }
     .ctrl-btn {
-      width: 62px;
+      width: 64px;
       height: 54px;
       font-size: 20px;
-      border-radius: 13px;
-      background: #1e293b;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.26);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
-    .ctrl-btn.dash { width: 76px; font-size: 13px; font-weight: 700; background: #c026d3; }
-    .ctrl-btn.jump { width: 94px; background: #16a34a; }
+    .ctrl-btn.dash {
+      width: 78px;
+      font-size: 13px;
+      font-weight: 700;
+      background: linear-gradient(135deg, #d97706, #db2777);
+    }
+    .ctrl-btn.jump {
+      width: 98px;
+      background: linear-gradient(135deg, #16a34a, #06b6d4);
+      box-shadow: 0 6px 20px rgba(6, 182, 212, 0.35);
+    }
     #status {
       position: fixed;
-      top: 58px;
+      top: 68px;
       left: 50%;
       transform: translateX(-50%);
-      background: rgba(15, 23, 42, 0.95);
-      border: 1px solid rgba(125, 211, 252, 0.4);
+      background: rgba(10, 15, 32, 0.94);
+      border: 1px solid rgba(125, 211, 252, 0.42);
       padding: 6px 16px;
       border-radius: 999px;
       font-size: 13px;
       opacity: 0;
       transition: opacity 0.2s;
       pointer-events: none;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      white-space: nowrap;
     }
     #status.show { opacity: 1; }
   </style>
 </head>
 <body>
   <header>
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>Чубрик</span>
+    </div>
     <div class="stats">
-      <div>Уровень: <strong id="uiLevel">1</strong> / 36</div>
-      <div>★ на карте: <strong id="uiLevelStars">0/0</strong></div>
-      <div>Баланс: <strong id="uiStars">0</strong></div>
+      <div class="pill">Ур. <strong id="uiLevel">1</strong> / 50</div>
+      <div class="pill">★ <strong id="uiLevelStars">0/0</strong></div>
+      <div class="pill">Баланс: <strong id="uiStars">0</strong></div>
     </div>
     <div class="actions">
       <button class="secondary" id="btnPrev">← Ур.</button>
@@ -114,9 +173,10 @@
 
   <script>
     (function () {
-      const TOTAL_LEVELS = 36;
+      const TOTAL_LEVELS = 50;
       const LEVEL_REWARD = 0.5;
       const STORAGE_KEY = "star_jumper_save_v1";
+      const PET_NAME = "Чубрик";
 
       const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
       if (tg) {
@@ -165,7 +225,7 @@
       const particles = [];
       const floatingTexts = [];
       const trail = [];
-      const bgStars = Array.from({ length: 90 }, (_, i) => ({
+      const bgStars = Array.from({ length: 95 }, (_, i) => ({
         x: (i * 113) % 1440,
         y: (i * 67) % 380,
         r: (i % 3) * 0.7 + 0.7,
@@ -277,23 +337,23 @@
         let prevY = 330;
 
         while (cursorX < length - 290) {
-          const w = clamp(92 - diff * 42 + rand() * 32, 48, 128);
-          const gap = 100 + diff * 60 + rand() * 45;
-          const y = clamp(prevY + (rand() * 140 - 70), 125, 355);
+          const w = clamp(92 - diff * 44 + rand() * 32, 46, 128);
+          const gap = 100 + diff * 64 + rand() * 45;
+          const y = clamp(prevY + (rand() * 144 - 72), 125, 355);
           const roll = rand();
           let type = "static", ampX = 0, ampY = 0, speed = 0;
 
-          if (roll < 0.25 + diff * 0.22) {
+          if (roll < 0.25 + diff * 0.24) {
             type = "fragile";
-          } else if (roll < 0.58 + diff * 0.32) {
-            if (num >= 3 && rand() < 0.45) {
+          } else if (roll < 0.58 + diff * 0.34) {
+            if (num >= 3 && rand() < 0.46) {
               type = "vertical";
-              ampY = 36 + diff * 45;
-              speed = 0.0024 + diff * 0.0025;
+              ampY = 36 + diff * 48;
+              speed = 0.0024 + diff * 0.0028;
             } else {
               type = "horizontal";
-              ampX = 44 + diff * 60;
-              speed = 0.0024 + diff * 0.0026;
+              ampX = 44 + diff * 64;
+              speed = 0.0024 + diff * 0.0029;
             }
           }
 
@@ -325,7 +385,7 @@
 
         const spikes = [];
         if (num >= 2) {
-          const count = Math.min(24, 3 + Math.floor(num * 0.65));
+          const count = Math.min(26, 3 + Math.floor(num * 0.65));
           for (let i = 0; i < count; i++) {
             const pIdx = 1 + Math.floor(rand() * (platforms.length - 2));
             const p = platforms[pIdx];
@@ -338,14 +398,14 @@
 
         const lasers = [];
         if (num >= 2) {
-          const count = Math.min(12, 1 + Math.floor(num * 0.35));
+          const count = Math.min(14, 1 + Math.floor(num * 0.35));
           for (let i = 0; i < count; i++) {
             const pIdx = 2 + Math.floor(rand() * (platforms.length - 3));
             const p = platforms[pIdx];
             if (p) {
               lasers.push({
                 platIndex: pIdx, offsetX: p.w * 0.5, x: p.x + p.w * 0.5, y: p.y, h: 62,
-                period: Math.max(1300, 2300 - diff * 900), phase: rand() * 2000, active: false
+                period: Math.max(1250, 2300 - diff * 950), phase: rand() * 2000, active: false
               });
             }
           }
@@ -586,13 +646,43 @@
           ctx.beginPath(); ctx.arc(tr.x, tr.y, 9 * tr.life, 0, Math.PI * 2); ctx.fill();
         }
 
-        ctx.fillStyle = player.dashTimer > 0 ? "#f472b6" : "#ffffff";
-        fillRoundRect(player.x, player.y, player.w, player.h, 8);
+        // Имя персонажа над головой
+        ctx.fillStyle = "rgba(224, 242, 254, 0.9)";
+        ctx.font = "600 11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(PET_NAME, player.x + player.w / 2, player.y - 16);
+
+        // Антенна Чубрика
+        ctx.strokeStyle = "#7dd3fc";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(player.x + player.w / 2, player.y);
+        ctx.lineTo(player.x + player.w / 2 - player.facing * 4, player.y - 8);
+        ctx.stroke();
+        ctx.fillStyle = player.dashCooldown === 0 ? "#fde047" : "#64748b";
+        ctx.beginPath();
+        ctx.arc(player.x + player.w / 2 - player.facing * 4, player.y - 9, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Тело Чубрика (цветной градиент, не белое)
+        const legSwing = player.onGround && Math.abs(player.vx) > 0.4 ? Math.sin(player.runPhase) * 4 : 0;
+        const plGrad = ctx.createLinearGradient(player.x, player.y, player.x, player.y + player.h);
+        plGrad.addColorStop(0, player.dashTimer > 0 ? "#f472b6" : "#38bdf8");
+        plGrad.addColorStop(1, player.dashTimer > 0 ? "#9333ea" : "#2563eb");
+        ctx.fillStyle = plGrad;
+        fillRoundRect(player.x, player.y, player.w, player.h - 4, 8);
+
+        // Ножки
+        ctx.fillStyle = "#0ea5e9";
+        fillRoundRect(player.x + 5 + legSwing * 0.5, player.y + player.h - 7, 6, 7, 3);
+        fillRoundRect(player.x + player.w - 11 - legSwing * 0.5, player.y + player.h - 7, 6, 7, 3);
+
+        // Глаза
         ctx.fillStyle = "#0f172a";
         const eo = player.facing * 5;
         ctx.beginPath();
-        ctx.arc(player.x + player.w / 2 + eo - 4, player.y + 13, 2.5, 0, Math.PI * 2);
-        ctx.arc(player.x + player.w / 2 + eo + 4, player.y + 13, 2.5, 0, Math.PI * 2);
+        ctx.arc(player.x + player.w / 2 + eo - 4, player.y + 13, 2.6, 0, Math.PI * 2);
+        ctx.arc(player.x + player.w / 2 + eo + 4, player.y + 13, 2.6, 0, Math.PI * 2);
         ctx.fill();
 
         for (const pt of particles) {
