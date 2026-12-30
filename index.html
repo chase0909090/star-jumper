@@ -313,6 +313,21 @@
     anim: { active: false, from: 1, to: 1, t: 1, current: 1 },
   };
 
+  const input = {
+    left: false,
+    right: false,
+    jumpHeld: false,
+    jumpBuffer: 0,
+  };
+
+  function clearInputs() {
+    input.left = false;
+    input.right = false;
+    input.jumpHeld = false;
+    input.jumpBuffer = 0;
+    document.querySelectorAll(".ctl-btn.pressed").forEach((el) => el.classList.remove("pressed"));
+  }
+
   function readAllSaves() {
     try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); } catch (_) { return {}; }
   }
@@ -431,7 +446,9 @@
       tip.classList.remove("show");
       return;
     }
+    clearInputs();
     if (state.screen === "game") {
+      if (game) game.cleared = true;
       saveLocalOnly();
       setScreen("map");
       return;
@@ -440,11 +457,12 @@
   }
 
   function setScreen(next) {
+    clearInputs();
     state.screen = next;
     document.getElementById("screen-map").classList.toggle("active", next === "map");
     document.getElementById("screen-game").classList.toggle("active", next === "game");
     if (tg && tg.BackButton) {
-      try { next === "game" ? tg.BackButton.show() : tg.BackButton.hide(); } catch (_) {}
+      try { tg.BackButton.show(); } catch (_) {}
     }
     resizeCanvases();
     if (next === "game") startLevel(state.selectedLevel);
@@ -461,7 +479,10 @@
     }
   });
   if (tg && tg.BackButton) {
-    try { tg.BackButton.onClick(goBack); } catch (_) {}
+    try {
+      tg.BackButton.show();
+      tg.BackButton.onClick(goBack);
+    } catch (_) {}
   }
 
   async function enterLandscapeFullscreen() {
@@ -777,16 +798,14 @@
     drawChubrik(mapCtx, pos.x, pos.y - 14, 0.62, time, 1, false);
   }
 
-  const input = {
-    left: false,
-    right: false,
-    jumpHeld: false,
-    jumpBuffer: 0,
-  };
-
   function requestJump() {
-    input.jumpBuffer = 0.14;
+    input.jumpBuffer = 0.18;
   }
+
+  window.addEventListener("blur", clearInputs);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearInputs();
+  });
 
   window.addEventListener("keydown", (e) => {
     if (e.code === "ArrowLeft" || e.code === "KeyA") input.left = true;
@@ -811,15 +830,20 @@
 
     el.addEventListener("pointerdown", (e) => {
       e.preventDefault();
+      e.stopPropagation();
       try { el.setPointerCapture(e.pointerId); } catch (_) {}
       activePointers.add(e.pointerId);
       el.classList.add("pressed");
       onDown();
-    });
+    }, { passive: false });
 
     const release = (e) => {
-      if (!activePointers.has(e.pointerId)) return;
-      activePointers.delete(e.pointerId);
+      if (e && e.pointerId !== undefined) {
+        activePointers.delete(e.pointerId);
+        try { if (el.hasPointerCapture && el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); } catch (_) {}
+      } else {
+        activePointers.clear();
+      }
       if (activePointers.size === 0) {
         el.classList.remove("pressed");
         if (onUp) onUp();
@@ -828,11 +852,7 @@
 
     el.addEventListener("pointerup", release);
     el.addEventListener("pointercancel", release);
-    el.addEventListener("lostpointercapture", () => {
-      activePointers.clear();
-      el.classList.remove("pressed");
-      if (onUp) onUp();
-    });
+    el.addEventListener("lostpointercapture", () => release(null));
   }
 
   bindHold("btn-left", () => { input.left = true; }, () => { input.left = false; });
@@ -1115,22 +1135,22 @@
 
     if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
     if (input.jumpBuffer > 0) input.jumpBuffer = Math.max(0, input.jumpBuffer - dt);
-    if (p.grounded) p.coyote = 0.12;
+    if (p.grounded) p.coyote = 0.16;
     else p.coyote = Math.max(0, p.coyote - dt);
 
     if (input.jumpBuffer > 0 && p.coyote > 0) {
-      p.vy = -610;
+      p.vy = -620;
       p.grounded = false;
       p.standPl = null;
       p.coyote = 0;
       input.jumpBuffer = 0;
     }
 
-    if (!input.jumpHeld && p.vy < -220 && p.dashTimer <= 0) {
-      p.vy += 1350 * dt;
+    if (!input.jumpHeld && p.vy < -240 && p.dashTimer <= 0) {
+      p.vy += 1100 * dt;
     }
 
-    const gravity = p.dashTimer > 0 ? 110 : 1680;
+    const gravity = p.dashTimer > 0 ? 110 : 1620;
     p.vy = Math.min(900, p.vy + gravity * dt);
 
     const prevBottom = p.y + 18;
@@ -1140,12 +1160,12 @@
 
     p.grounded = false;
     p.standPl = null;
-    const footHalfW = 13;
+    const footHalfW = 15;
 
     if (p.vy >= 0) {
       for (const pl of platforms) {
         const withinX = (p.x + footHalfW) >= pl.x && (p.x - footHalfW) <= (pl.x + pl.w);
-        const crossedTop = prevBottom <= pl.y + 14 && (p.y + 18) >= pl.y;
+        const crossedTop = prevBottom <= pl.y + 22 && (p.y + 18) >= pl.y - 2;
         if (withinX && crossedTop) {
           p.y = pl.y - 18;
           p.vy = 0;
