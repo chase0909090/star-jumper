@@ -250,6 +250,8 @@
     ? `u_${tg.initDataUnsafe.user.id}`
     : "guest";
 
+  let currentWorldW = 2600;
+
   const THEMES = {
     space: {
       name: "Космос",
@@ -840,76 +842,124 @@
 
   function buildLevel(levelNum) {
     const t = THEMES[state.theme] || THEMES.space;
-    const pattern = levelNum % 5;
     const tier = Math.floor((levelNum - 1) / 10);
+    const diff = Math.min(1, (levelNum - 1) / (TOTAL_LEVELS - 1));
     const c = (idx) => t.platforms[(idx + tier) % t.platforms.length];
 
-    let platforms = [];
-    if (pattern === 1) {
-      platforms = [
-        { x: 35, y: 325, w: 125, h: 18, color: c(0), move: 0 },
-        { x: 205, y: 275, w: 96, h: 18, color: c(1), move: 20, speed: 1.2 + tier * 0.2 },
-        { x: 355, y: 225, w: 92, h: 18, color: c(2), move: 0 },
-        { x: 515, y: 280, w: 88, h: 18, color: c(3), move: -24, speed: 1.4 + tier * 0.2 },
-        { x: 675, y: 215, w: 100, h: 18, color: c(4), move: 0 },
-        { x: 835, y: 245, w: 145, h: 20, color: c(0), move: 0 },
-      ];
-    } else if (pattern === 2) {
-      platforms = [
-        { x: 35, y: 300, w: 120, h: 18, color: c(1), move: 0 },
-        { x: 195, y: 215, w: 88, h: 18, color: c(2), move: 0 },
-        { x: 330, y: 310, w: 90, h: 18, color: c(3), move: 22, speed: 1.4 + tier * 0.2 },
-        { x: 485, y: 205, w: 86, h: 18, color: c(4), move: 0 },
-        { x: 645, y: 295, w: 92, h: 18, color: c(0), move: -22, speed: 1.4 + tier * 0.2 },
-        { x: 820, y: 215, w: 160, h: 20, color: c(2), move: 0 },
-      ];
-    } else if (pattern === 3) {
-      platforms = [
-        { x: 35, y: 320, w: 115, h: 18, color: c(2), move: 0 },
-        { x: 220, y: 280, w: 86, h: 18, color: c(3), move: 0 },
-        { x: 385, y: 240, w: 86, h: 18, color: c(4), move: 24, speed: 1.6 + tier * 0.2 },
-        { x: 555, y: 285, w: 86, h: 18, color: c(0), move: 0 },
-        { x: 720, y: 225, w: 88, h: 18, color: c(1), move: -22, speed: 1.5 + tier * 0.2 },
-        { x: 855, y: 250, w: 130, h: 20, color: c(3), move: 0 },
-      ];
-    } else if (pattern === 4) {
-      platforms = [
-        { x: 35, y: 330, w: 120, h: 18, color: c(3), move: 0 },
-        { x: 195, y: 265, w: 90, h: 18, color: c(4), move: 0 },
-        { x: 335, y: 205, w: 86, h: 18, color: c(0), move: 22, speed: 1.4 + tier * 0.2 },
-        { x: 495, y: 265, w: 88, h: 18, color: c(1), move: 0 },
-        { x: 650, y: 200, w: 86, h: 18, color: c(2), move: -24, speed: 1.5 + tier * 0.2 },
-        { x: 815, y: 240, w: 165, h: 20, color: c(4), move: 0 },
-      ];
-    } else {
-      platforms = [
-        { x: 35, y: 315, w: 112, h: 18, color: c(4), move: 0 },
-        { x: 205, y: 248, w: 84, h: 18, color: c(0), move: 24, speed: 1.7 + tier * 0.25 },
-        { x: 360, y: 300, w: 84, h: 18, color: c(1), move: 0 },
-        { x: 520, y: 220, w: 84, h: 18, color: c(2), move: -24, speed: 1.7 + tier * 0.25 },
-        { x: 682, y: 270, w: 84, h: 18, color: c(3), move: 0 },
-        { x: 835, y: 210, w: 148, h: 20, color: c(0), move: 0 },
-      ];
+    const segCount = 14 + Math.min(10, Math.floor(levelNum / 5));
+    const platforms = [];
+
+    let curX = 35;
+    let curY = 320;
+
+    platforms.push({
+      x: curX,
+      y: curY,
+      w: 150,
+      h: 20,
+      color: c(0),
+      baseX: curX,
+      baseY: curY,
+      moveX: 0,
+      moveY: 0,
+      speed: 0,
+      phase: 0,
+      dx: 0,
+      dy: 0,
+    });
+    curX += 150;
+
+    for (let i = 1; i < segCount; i++) {
+      const isEnd = i === segCount - 1;
+      const gap = isEnd
+        ? 110 + diff * 45
+        : 82 + ((i * 37 + levelNum * 13) % 68) + diff * 34;
+
+      const deltaY = ((i * 53 + levelNum * 19) % 130) - 65;
+      curY = Math.max(150, Math.min(345, curY + deltaY * (0.65 + diff * 0.35)));
+
+      const w = isEnd
+        ? 190
+        : Math.max(54, 108 - diff * 38 - ((i + levelNum) % 3) * 8);
+
+      const canMoveX = !isEnd && i > 1 && ((i + levelNum) % 2 === 0 || diff > 0.45);
+      const canMoveY = !isEnd && i > 2 && diff > 0.25 && (i % 3 === 0);
+
+      const moveX = canMoveX ? 26 + diff * 34 : 0;
+      const moveY = canMoveY ? 18 + diff * 24 : 0;
+      const speed = 1.35 + diff * 1.45 + ((i % 3) * 0.18);
+
+      const pl = {
+        x: curX + gap,
+        y: curY,
+        w,
+        h: isEnd ? 22 : 18,
+        color: c(i),
+        baseX: curX + gap,
+        baseY: curY,
+        moveX,
+        moveY,
+        speed,
+        phase: i * 0.9 + levelNum * 0.3,
+        dx: 0,
+        dy: 0,
+      };
+      platforms.push(pl);
+      curX = pl.x + pl.w;
     }
 
-    const starCount = Math.min(5, 3 + Math.floor(levelNum / 15));
+    currentWorldW = curX + 90;
+
+    const starCount = Math.min(7, 4 + Math.floor(levelNum / 12));
     const stars = [];
-    for (let i = 0; i < starCount; i++) {
-      const pl = platforms[Math.min(platforms.length - 1, 1 + i)];
-      stars.push({ x: pl.x + pl.w * 0.5, y: pl.y - 44, taken: false });
+    for (let s = 0; s < starCount; s++) {
+      const idx = Math.min(
+        platforms.length - 2,
+        1 + Math.floor(((s + 0.5) / starCount) * (platforms.length - 2))
+      );
+      const pl = platforms[idx];
+      stars.push({
+        platform: pl,
+        offsetX: pl.w * 0.5,
+        offsetY: -46 - (s % 2) * 18,
+        taken: false,
+      });
     }
 
     const spikes = [];
-    for (let i = 1; i < platforms.length - 1; i++) {
-      if ((i + levelNum) % 2 === 0 || tier >= 2) {
-        const pl = platforms[i];
-        spikes.push({ offsetX: pl.w * 0.55, y: pl.y - 14, w: Math.min(24, pl.w * 0.26), h: 14, platform: pl });
+    for (let i = 2; i < platforms.length - 1; i++) {
+      const pl = platforms[i];
+      if (pl.w < 68) continue;
+      const density = 0.42 + diff * 0.42;
+      const hash = (((i * 29 + levelNum * 17) % 100) / 100);
+      if (hash < density) {
+        const sw = Math.min(28, Math.max(16, pl.w * (0.22 + diff * 0.12)));
+        spikes.push({
+          platform: pl,
+          offsetX: pl.w * (0.35 + ((i % 3) * 0.15)),
+          w: sw,
+          h: 15,
+        });
       }
     }
 
     const lastPl = platforms[platforms.length - 1];
-    const goal = { x: lastPl.x + lastPl.w - 38, y: lastPl.y - 34, w: 46, h: 60 };
-    return { levelNum, platforms, stars, spikes, goal };
+    const goal = {
+      platform: lastPl,
+      offsetX: lastPl.w - 64,
+      offsetY: -62,
+      w: 48,
+      h: 62,
+    };
+
+    return {
+      levelNum,
+      platforms,
+      stars,
+      spikes,
+      goal,
+      cameraX: 0,
+    };
   }
 
   let game = null;
@@ -922,7 +972,7 @@
       lvl,
       time: 0,
       player: {
-        x: first.x + 36,
+        x: first.x + 42,
         y: first.y - 34,
         vx: 0,
         vy: 0,
@@ -947,6 +997,12 @@
       p.vx = p.facing * 760;
       p.vy = -80;
     }
+  }
+
+  function respawnPlayer(reasonText) {
+    if (!game || game.cleared) return;
+    showToast(reasonText);
+    startLevel(game.lvl.levelNum);
   }
 
   function onLevelCleared(levelNum) {
@@ -979,14 +1035,17 @@
     const { platforms, stars, spikes, goal, levelNum } = game.lvl;
 
     for (const pl of platforms) {
-      if (pl.baseX === undefined) pl.baseX = pl.x;
       const prevX = pl.x;
-      pl.x = pl.move ? pl.baseX + Math.sin(game.time * (pl.speed || 1.4)) * pl.move : pl.baseX;
+      const prevY = pl.y;
+      pl.x = pl.moveX ? pl.baseX + Math.sin(game.time * pl.speed + pl.phase) * pl.moveX : pl.baseX;
+      pl.y = pl.moveY ? pl.baseY + Math.cos(game.time * pl.speed + pl.phase) * pl.moveY : pl.baseY;
       pl.dx = pl.x - prevX;
+      pl.dy = pl.y - prevY;
     }
 
-    if (p.grounded && p.standPl && p.standPl.dx) {
-      p.x += p.standPl.dx;
+    if (p.grounded && p.standPl) {
+      p.x += p.standPl.dx || 0;
+      p.y += p.standPl.dy || 0;
     }
 
     const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
@@ -995,8 +1054,8 @@
     if (p.dashTimer > 0) {
       p.dashTimer = Math.max(0, p.dashTimer - dt);
     } else {
-      const targetVx = moveDir * 295;
-      const accel = p.grounded ? 2600 : 1850;
+      const targetVx = moveDir * 320;
+      const accel = p.grounded ? 2700 : 1900;
       if (p.vx < targetVx) p.vx = Math.min(targetVx, p.vx + accel * dt);
       else if (p.vx > targetVx) p.vx = Math.max(targetVx, p.vx - accel * dt);
     }
@@ -1007,7 +1066,7 @@
     else p.coyote = Math.max(0, p.coyote - dt);
 
     if (input.jumpBuffer > 0 && p.coyote > 0) {
-      p.vy = -575;
+      p.vy = -595;
       p.grounded = false;
       p.standPl = null;
       p.coyote = 0;
@@ -1015,17 +1074,16 @@
     }
 
     if (!input.jumpHeld && p.vy < -220 && p.dashTimer <= 0) {
-      p.vy += 1200 * dt;
+      p.vy += 1250 * dt;
     }
 
-    const gravity = p.dashTimer > 0 ? 120 : 1480;
-    p.vy = Math.min(820, p.vy + gravity * dt);
+    const gravity = p.dashTimer > 0 ? 110 : 1520;
+    p.vy = Math.min(860, p.vy + gravity * dt);
 
     const prevBottom = p.y + 18;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-
-    p.x = Math.max(20, Math.min(WORLD_W - 20, p.x));
+    p.x = Math.max(20, Math.min(currentWorldW - 20, p.x));
 
     p.grounded = false;
     p.standPl = null;
@@ -1034,7 +1092,7 @@
     if (p.vy >= 0) {
       for (const pl of platforms) {
         const withinX = (p.x + footHalfW) >= pl.x && (p.x - footHalfW) <= (pl.x + pl.w);
-        const crossedTop = prevBottom <= pl.y + 10 && (p.y + 18) >= pl.y;
+        const crossedTop = prevBottom <= pl.y + 14 && (p.y + 18) >= pl.y;
         if (withinX && crossedTop) {
           p.y = pl.y - 18;
           p.vy = 0;
@@ -1046,7 +1104,10 @@
     }
 
     for (const st of stars) {
-      if (!st.taken && Math.hypot(p.x - st.x, p.y - st.y) <= 28) {
+      if (st.taken) continue;
+      const sx = st.platform.x + st.offsetX;
+      const sy = st.platform.y + st.offsetY;
+      if (Math.hypot(p.x - sx, p.y - sy) <= 28) {
         st.taken = true;
       }
     }
@@ -1060,43 +1121,56 @@
         p.y + 16 > sy &&
         p.y - 12 < sy + sp.h
       ) {
-        startLevel(levelNum);
-        showToast("Ой, шипы! Пробуем снова");
+        respawnPlayer("Шипы! Начинаем сначала");
         return;
       }
     }
 
-    if (p.y > WORLD_H + 60) {
-      startLevel(levelNum);
-      showToast("Упали — возврат на старт");
+    if (p.y > WORLD_H + 70) {
+      respawnPlayer("Упали! Начинаем сначала");
       return;
     }
 
+    const gx = goal.platform.x + goal.offsetX;
+    const gy = goal.platform.y + goal.offsetY;
     if (
-      p.x + 14 > goal.x &&
-      p.x - 14 < goal.x + goal.w &&
-      p.y + 18 > goal.y &&
-      p.y - 18 < goal.y + goal.h
+      p.x + 14 > gx &&
+      p.x - 14 < gx + goal.w &&
+      p.y + 18 > gy &&
+      p.y - 18 < gy + goal.h
     ) {
       game.cleared = true;
       onLevelCleared(levelNum);
+      return;
     }
+
+    const viewSpanWorld = view.gameW / Math.max(0.25, view.scale);
+    const targetCamX = Math.max(0, Math.min(Math.max(0, currentWorldW - viewSpanWorld), p.x - viewSpanWorld * 0.35));
+    game.lvl.cameraX += (targetCamX - game.lvl.cameraX) * Math.min(1, dt * 8);
   }
 
   function drawGame(time) {
     drawThemeBg(gameCtx, view.gameW, view.gameH, time);
     if (!game) return;
 
+    const { platforms, stars, spikes, goal, levelNum, cameraX } = game.lvl;
+    const p = game.player;
+
     gameCtx.save();
     gameCtx.translate(view.offsetX, view.offsetY);
     gameCtx.scale(view.scale, view.scale);
+    gameCtx.translate(-cameraX, 0);
 
-    const { platforms, stars, spikes, goal, levelNum } = game.lvl;
-
-    gameCtx.fillStyle = "rgba(255,255,255,0.85)";
+    const takenCount = stars.filter((s) => s.taken).length;
+    const dashReady = p.dashCd <= 0 ? "⚡ ГОТОВ" : `⚡ ${(p.dashCd).toFixed(1)}с`;
+    gameCtx.fillStyle = "rgba(255,255,255,0.9)";
     gameCtx.font = "800 18px system-ui";
     gameCtx.textAlign = "left";
-    gameCtx.fillText(`Уровень ${levelNum} / ${TOTAL_LEVELS}`, 24, 34);
+    gameCtx.fillText(
+      `Уровень ${levelNum}/${TOTAL_LEVELS}  •  ★ ${takenCount}/${stars.length}  •  ${dashReady}`,
+      cameraX + 24,
+      36
+    );
 
     for (const pl of platforms) {
       gameCtx.fillStyle = pl.color;
@@ -1122,22 +1196,24 @@
 
     for (const st of stars) {
       if (st.taken) continue;
-      const bob = Math.sin(time * 0.005 + st.x) * 4;
+      const sx = st.platform.x + st.offsetX;
+      const sy = st.platform.y + st.offsetY + Math.sin(time * 0.005 + sx) * 4;
       gameCtx.fillStyle = "#ffd166";
       gameCtx.beginPath();
-      gameCtx.arc(st.x, st.y + bob, 9, 0, Math.PI * 2);
+      gameCtx.arc(sx, sy, 9, 0, Math.PI * 2);
       gameCtx.fill();
     }
 
+    const gx = goal.platform.x + goal.offsetX;
+    const gy = goal.platform.y + goal.offsetY;
     gameCtx.fillStyle = "rgba(52, 211, 153, 0.25)";
     gameCtx.strokeStyle = "#34d399";
     gameCtx.lineWidth = 2.5;
     gameCtx.beginPath();
-    gameCtx.roundRect(goal.x, goal.y, goal.w, goal.h, 12);
+    gameCtx.roundRect(gx, gy, goal.w, goal.h, 12);
     gameCtx.fill();
     gameCtx.stroke();
 
-    const p = game.player;
     drawChubrik(gameCtx, p.x, p.y, 1, time, p.facing, true);
 
     gameCtx.restore();
