@@ -5,54 +5,150 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Star Jumper — Чубрик</title>
   <style>
-    :root { --bg: #18130c; --panel: #251d12; --gold: #e0a94c; --text: #f7efe2; }
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html, body {
-      margin: 0; width: 100%; height: 100%; overflow: hidden;
-      background: var(--bg); color: var(--text); font-family: system-ui, sans-serif;
+    :root {
+      --bg: #16110a;
+      --panel: #241b10;
+      --gold: #e0a94c;
+      --text: #f7efe2;
+      --muted: #b7a68d;
+      --ok: #2f7d57;
     }
-    #app { position: relative; width: 100vw; height: 100dvh; overflow: hidden; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 25%, #2d2010 0%, #140f09 75%);
+    }
     .screen { position: absolute; inset: 0; display: none; }
-    .screen.active { display: flex; flex-direction: column; }
+    .screen.active { display: block; }
 
-    /* Верхняя панель и надёжная кнопка Назад */
     .topbar {
-      position: fixed; top: env(safe-area-inset-top, 8px); left: 12px; right: 12px;
-      z-index: 30; display: flex; justify-content: space-between; align-items: center; pointer-events: none;
+      position: fixed;
+      top: max(8px, env(safe-area-inset-top));
+      left: max(10px, env(safe-area-inset-left));
+      right: max(10px, env(safe-area-inset-right));
+      z-index: 30;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
     }
     .topbar > * { pointer-events: auto; }
-    .btn {
-      background: var(--panel); color: var(--text); border: 1.5px solid var(--gold);
-      border-radius: 10px; padding: 8px 14px; font-weight: 700; cursor: pointer;
+    .pill {
+      background: rgba(36, 27, 16, 0.92);
+      color: var(--text);
+      border: 1.5px solid var(--gold);
+      border-radius: 11px;
+      padding: 8px 13px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
     }
+    .pill:active { transform: scale(0.97); }
+    .pill.info { cursor: default; }
 
-    /* Карта уровней в стиле графа */
-    #map-canvas { width: 100%; height: 100%; display: block; touch-action: pan-x pan-y; }
-    #game-canvas { width: 100%; height: 100%; display: block; }
+    canvas { width: 100%; height: 100%; display: block; }
+    #map-canvas { touch-action: none; }
+    #game-canvas { touch-action: none; }
 
-    /* Подсказка поворота телефона */
+    /* Экранные кнопки управления в игре (телефон / горизонтальный режим) */
+    .controls {
+      position: fixed;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: max(14px, env(safe-area-inset-left));
+      right: max(14px, env(safe-area-inset-right));
+      z-index: 25;
+      display: none;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+    }
+    #screen-game.active ~ .controls { display: flex; }
+    .ctl-group { display: flex; gap: 10px; pointer-events: auto; }
+    .ctl-btn {
+      width: 64px;
+      height: 64px;
+      border-radius: 16px;
+      border: 2px solid var(--gold);
+      background: rgba(36, 27, 16, 0.85);
+      color: var(--text);
+      font-size: 22px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .ctl-btn:active { background: rgba(224, 169, 76, 0.35); transform: scale(0.95); }
+
+    /* Баннер-подсказка поворота */
     #rotate-tip {
-      position: fixed; inset: 0; z-index: 50; display: none;
-      align-items: center; justify-content: center; background: rgba(12, 9, 5, 0.86); padding: 20px;
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(10, 7, 4, 0.88);
+      padding: 18px;
     }
     #rotate-tip.show { display: flex; }
     .tip-card {
-      max-width: 360px; background: var(--panel); border: 2px solid var(--gold);
-      border-radius: 16px; padding: 20px; text-align: center;
+      max-width: 390px;
+      width: 100%;
+      background: var(--panel);
+      border: 2px solid var(--gold);
+      border-radius: 18px;
+      padding: 22px;
+      text-align: center;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.6);
     }
+    .tip-card h2 { margin: 0 0 8px; font-size: 20px; color: var(--gold); }
+    .tip-card p { margin: 0 0 16px; color: var(--text); font-size: 14px; line-height: 1.45; }
 
-    /* Полноэкранная оптимизация при повороте в landscape */
+    /* Тост-уведомление */
+    #toast {
+      position: fixed;
+      bottom: 92px;
+      left: 50%;
+      transform: translateX(-50%) translateY(14px);
+      z-index: 40;
+      background: rgba(24, 18, 10, 0.95);
+      border: 1.5px solid var(--gold);
+      color: var(--text);
+      padding: 9px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      white-space: nowrap;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
     @media (orientation: landscape) {
-      .topbar { top: 6px; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); }
-      .btn { padding: 6px 12px; font-size: 13px; }
+      .pill { padding: 6px 11px; font-size: 12px; }
+      .ctl-btn { width: 56px; height: 56px; font-size: 20px; }
     }
   </style>
 </head>
 <body>
 <div id="app">
   <div class="topbar">
-    <button id="btn-back" class="btn" type="button">← Назад</button>
-    <div id="hud-stats" class="btn" style="cursor:default;">★ 0 | Открыто: 1/50</div>
+    <button id="btn-back" class="pill" type="button">← Назад</button>
+    <div id="hud-stats" class="pill info">★ 0 | Открыто: 1/50</div>
+    <button id="btn-fs" class="pill" type="button">⛶ Экран</button>
   </div>
 
   <section id="screen-map" class="screen active">
@@ -63,255 +159,567 @@
     <canvas id="game-canvas"></canvas>
   </section>
 
-  <div id="rotate-tip" class="show">
-    <div class="tip-card">
-      <h3>Поверните телефон</h3>
-      <p>Для игры советуем повернуть телефон горизонтально — так удобнее и виден весь экран.</p>
-      <button id="btn-tip-ok" class="btn" type="button">Понятно, к уровням</button>
+  <div class="controls">
+    <div class="ctl-group">
+      <button id="btn-left" class="ctl-btn" type="button">◀</button>
+      <button id="btn-right" class="ctl-btn" type="button">▶</button>
+    </div>
+    <div class="ctl-group">
+      <button id="btn-dash" class="ctl-btn" type="button">⚡</button>
+      <button id="btn-jump" class="ctl-btn" type="button">▲</button>
     </div>
   </div>
+
+  <div id="rotate-tip" class="show">
+    <div class="tip-card">
+      <h2>Совет по экрану</h2>
+      <p>Для игры советуем повернуть телефон горизонтально — так удобнее и игра займёт весь экран.</p>
+      <button id="btn-tip-ok" class="pill" type="button" style="padding:10px 18px;">Продолжить</button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
 </div>
 
 <script>
-const tg = window.Telegram?.WebApp;
-if (tg) {
-  tg.ready();
-  tg.expand();
-}
+(() => {
+  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  if (tg) {
+    try { tg.ready(); tg.expand(); } catch (_) {}
+  }
 
-const TOTAL_LEVELS = 50;
-const STORAGE_KEY = "star_jumper_chubrik_v2";
+  const TOTAL_LEVELS = 50;
+  const STORAGE_KEY = "star_jumper_chubrik_full_v1";
 
-const state = {
-  screen: "map", // "map" | "game"
-  modalOpen: false,
-  selectedLevel: 1,
-  unlockedLevel: 1,
-  claimedLevels: new Set(),
-  chubrikPos: { level: 1, animFrom: null, animTo: null, t: 1 },
-};
-
-function loadState() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-    state.claimedLevels = new Set((raw.claimedLevels || []).filter(n => n >= 1 && n <= TOTAL_LEVELS));
-    const maxClaimed = state.claimedLevels.size ? Math.max(...state.claimedLevels) : 0;
-    state.unlockedLevel = Math.min(TOTAL_LEVELS, Math.max(1, raw.unlockedLevel || 1, maxClaimed + 1));
-    state.selectedLevel = Math.min(state.unlockedLevel, raw.selectedLevel || state.unlockedLevel);
-    state.chubrikPos.level = state.selectedLevel;
-  } catch {}
-}
-
-function saveState(completedLevel = null) {
-  const payload = {
-    unlockedLevel: state.unlockedLevel,
-    selectedLevel: state.selectedLevel,
-    claimedLevels: [...state.claimedLevels].sort((a, b) => a - b),
+  const state = {
+    screen: "map", // "map" | "game"
+    unlockedLevel: 1,
+    selectedLevel: 1,
+    claimedLevels: new Set(),
+    mapPan: { x: 0, y: 0, dragging: false, lastX: 0, lastY: 0 },
+    anim: { active: false, from: 1, to: 1, t: 1, current: 1 },
   };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-  updateHud();
 
-  if (tg?.sendData) {
-    tg.sendData(JSON.stringify({
-      action: "progress",
-      level: state.selectedLevel,
-      max_level: state.unlockedLevel,
-      completed_level: completedLevel,
-      claimed_levels: payload.claimedLevels,
-      stars: payload.claimedLevels.length * 0.5,
-    }));
-  }
-}
-
-function updateHud() {
-  const stars = (state.claimedLevels.size * 0.5).toFixed(1).replace(/\.0$/, "");
-  document.getElementById("hud-stats").textContent = `★ ${stars} | Открыто: ${state.unlockedLevel}/${TOTAL_LEVELS}`;
-}
-
-// Единая кнопка «Назад» (UI + Telegram BackButton)
-function goBack() {
-  const tip = document.getElementById("rotate-tip");
-  if (tip.classList.contains("show")) {
-    tip.classList.remove("show");
-    return;
-  }
-  if (state.screen === "game") {
-    setScreen("map");
-    return;
-  }
-  if (tg?.close) tg.close();
-}
-
-function setScreen(next) {
-  state.screen = next;
-  document.getElementById("screen-map").classList.toggle("active", next === "map");
-  document.getElementById("screen-game").classList.toggle("active", next === "game");
-  if (tg?.BackButton) {
-    next === "game" ? tg.BackButton.show() : tg.BackButton.hide();
-  }
-  resizeCanvases();
-}
-
-document.getElementById("btn-back").addEventListener("click", goBack);
-if (tg?.BackButton) tg.BackButton.onClick(goBack);
-
-// Подсказка поворота + попытка полноэкранного режима в landscape
-document.getElementById("btn-tip-ok").addEventListener("click", async () => {
-  document.getElementById("rotate-tip").classList.remove("show");
-  try {
-    if (screen.orientation?.lock) await screen.orientation.lock("landscape");
-  } catch {}
-  try {
-    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-      await document.documentElement.requestFullscreen();
+  function loadState() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      const arr = Array.isArray(raw.claimedLevels) ? raw.claimedLevels : [];
+      state.claimedLevels = new Set(arr.map(n => Number(n)).filter(n => Number.isInteger(n) && n >= 1 && n <= TOTAL_LEVELS));
+      const maxClaimed = state.claimedLevels.size ? Math.max(...state.claimedLevels) : 0;
+      state.unlockedLevel = Math.min(TOTAL_LEVELS, Math.max(1, Number(raw.unlockedLevel) || 1, maxClaimed + 1));
+      state.selectedLevel = Math.min(state.unlockedLevel, Math.max(1, Number(raw.selectedLevel) || state.unlockedLevel));
+      state.anim.current = state.selectedLevel;
+    } catch (_) {
+      state.unlockedLevel = 1;
+      state.selectedLevel = 1;
+      state.anim.current = 1;
     }
-  } catch {}
-});
-
-// Координаты 50 узлов в виде спирально-сотовой карты (референс[cite: 8] в линейном порядке 1..50)
-function getNodeCoords(index, width, height) {
-  const cx = width * 0.5;
-  const cy = height * 0.52;
-  const i = index - 1;
-  const ring = Math.floor(i / 10);
-  const posInRing = i % 10;
-  const angle = (posInRing / 10) * Math.PI * 2 - Math.PI / 2 + ring * 0.22;
-  const rx = Math.min(width * 0.42, 140 + ring * Math.min(width, height) * 0.13);
-  const ry = Math.min(height * 0.38, 95 + ring * Math.min(width, height) * 0.11);
-  return { x: cx + Math.cos(angle) * rx, y: cy + Math.sin(angle) * ry };
-}
-
-const mapCanvas = document.getElementById("map-canvas");
-const mapCtx = mapCanvas.getContext("2d");
-
-function resizeCanvases() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  for (const c of [mapCanvas, document.getElementById("game-canvas")]) {
-    const rect = c.getBoundingClientRect();
-    c.width = Math.max(1, Math.floor(rect.width * dpr));
-    c.height = Math.max(1, Math.floor(rect.height * dpr));
-    c.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-}
-window.addEventListener("resize", resizeCanvases);
-
-// Вызов при победе на уровне: без повторной награды + прыжок Чубрика к следующему узлу
-function onLevelCleared(levelNum) {
-  const firstTime = !state.claimedLevels.has(levelNum);
-  if (firstTime) {
-    state.claimedLevels.add(levelNum);
-  }
-  const prevUnlocked = state.unlockedLevel;
-  if (levelNum < TOTAL_LEVELS) {
-    state.unlockedLevel = Math.max(state.unlockedLevel, levelNum + 1);
-    state.selectedLevel = levelNum + 1;
-  }
-  saveState(firstTime ? levelNum : null);
-
-  setScreen("map");
-  if (levelNum < TOTAL_LEVELS && state.unlockedLevel > prevUnlocked || levelNum < TOTAL_LEVELS) {
-    state.chubrikPos.animFrom = levelNum;
-    state.chubrikPos.animTo = levelNum + 1;
-    state.chubrikPos.t = 0;
-  }
-}
-
-function drawMap(now) {
-  const w = mapCanvas.clientWidth;
-  const h = mapCanvas.clientHeight;
-  mapCtx.clearRect(0, 0, w, h);
-
-  // Рёбра 1..50 + декоративные перемычки сетки
-  for (let i = 1; i < TOTAL_LEVELS; i++) {
-    const a = getNodeCoords(i, w, h);
-    const b = getNodeCoords(i + 1, w, h);
-    const unlockedEdge = i < state.unlockedLevel;
-    mapCtx.beginPath();
-    mapCtx.moveTo(a.x, a.y);
-    mapCtx.lineTo(b.x, b.y);
-    mapCtx.strokeStyle = unlockedEdge ? "#e0a94c" : "rgba(255,255,255,0.16)";
-    mapCtx.lineWidth = unlockedEdge ? 4 : 2;
-    mapCtx.stroke();
   }
 
-  // Узлы
-  for (let i = 1; i <= TOTAL_LEVELS; i++) {
-    const p = getNodeCoords(i, w, h);
-    const isUnlocked = i <= state.unlockedLevel;
-    const isClaimed = state.claimedLevels.has(i);
+  function saveState(completedLevel = null) {
+    const claimedArr = [...state.claimedLevels].sort((a, b) => a - b);
+    const payload = {
+      unlockedLevel: state.unlockedLevel,
+      selectedLevel: state.selectedLevel,
+      claimedLevels: claimedArr,
+    };
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(payload)); } catch (_) {}
+    updateHud();
 
-    mapCtx.beginPath();
-    mapCtx.arc(p.x, p.y, 16, 0, Math.PI * 2);
-    mapCtx.fillStyle = !isUnlocked ? "#3a352f" : (isClaimed ? "#2f7d57" : "#c98a2e");
-    mapCtx.fill();
-    mapCtx.lineWidth = i === state.selectedLevel ? 3 : 1.5;
-    mapCtx.strokeStyle = i === state.selectedLevel ? "#fff3c4" : "#18130c";
-    mapCtx.stroke();
-
-    mapCtx.fillStyle = "#fff";
-    mapCtx.font = "700 12px system-ui";
-    mapCtx.textAlign = "center";
-    mapCtx.textBaseline = "middle";
-    mapCtx.fillText(isUnlocked ? String(i) : "🔒", p.x, p.y);
+    if (tg && typeof tg.sendData === "function") {
+      try {
+        tg.sendData(JSON.stringify({
+          action: "progress",
+          level: state.selectedLevel,
+          max_level: state.unlockedLevel,
+          completed_level: completedLevel,
+          claimed_levels: claimedArr,
+          stars: claimedArr.length * 0.5,
+        }));
+      } catch (_) {}
+    }
   }
 
-  // Анимация прыжка Чубрика на следующий уровень
-  let cxPos;
-  if (state.chubrikPos.t < 1 && state.chubrikPos.animFrom && state.chubrikPos.animTo) {
-    state.chubrikPos.t = Math.min(1, state.chubrikPos.t + 0.025);
-    const t = state.chubrikPos.t;
-    const a = getNodeCoords(state.chubrikPos.animFrom, w, h);
-    const b = getNodeCoords(state.chubrikPos.animTo, w, h);
-    const arc = Math.sin(t * Math.PI) * 34;
-    cxPos = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t - arc };
-    if (t >= 1) state.chubrikPos.level = state.chubrikPos.animTo;
-  } else {
-    cxPos = getNodeCoords(state.chubrikPos.level, w, h);
+  function formatStars(count) {
+    const val = (count * 0.5).toFixed(1);
+    return val.endsWith(".0") ? val.slice(0, -2) : val;
   }
 
-  // Чубрик (синий градиент + антенна)
-  const grad = mapCtx.createLinearGradient(cxPos.x, cxPos.y - 16, cxPos.x, cxPos.y + 16);
-  grad.addColorStop(0, "#7dd3fc");
-  grad.addColorStop(1, "#2563eb");
-  mapCtx.beginPath();
-  mapCtx.arc(cxPos.x, cxPos.y, 11, 0, Math.PI * 2);
-  mapCtx.fillStyle = grad;
-  mapCtx.fill();
-  mapCtx.beginPath();
-  mapCtx.moveTo(cxPos.x, cxPos.y - 11);
-  mapCtx.lineTo(cxPos.x, cxPos.y - 21);
-  mapCtx.strokeStyle = "#bae6fd";
-  mapCtx.lineWidth = 2.5;
-  mapCtx.stroke();
+  function updateHud() {
+    const hud = document.getElementById("hud-stats");
+    hud.textContent = `★ ${formatStars(state.claimedLevels.size)} | Открыто: ${state.unlockedLevel}/${TOTAL_LEVELS}`;
+  }
 
-  requestAnimationFrame(drawMap);
-}
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
+  }
 
-// Выбор только открытого уровня (закрытые не запускаются)
-mapCanvas.addEventListener("click", (e) => {
-  const rect = mapCanvas.getBoundingClientRect();
-  const x = e.clientX - rect.left;
-  const y = e.clientY - rect.top;
-  const w = mapCanvas.clientWidth;
-  const h = mapCanvas.clientHeight;
-
-  for (let i = 1; i <= TOTAL_LEVELS; i++) {
-    const p = getNodeCoords(i, w, h);
-    if (Math.hypot(x - p.x, y - p.y) <= 20) {
-      if (i > state.unlockedLevel) return; // строгая блокировка 5 -> 6
-      state.selectedLevel = i;
-      state.chubrikPos.level = i;
-      saveState();
-      setScreen("game");
+  // Надёжная кнопка Назад
+  function goBack() {
+    const tip = document.getElementById("rotate-tip");
+    if (tip.classList.contains("show")) {
+      tip.classList.remove("show");
       return;
     }
+    if (state.screen === "game") {
+      setScreen("map");
+      return;
+    }
+    if (tg && typeof tg.close === "function") {
+      try { tg.close(); } catch (_) {}
+    }
   }
-});
 
-loadState();
-updateHud();
-resizeCanvases();
-requestAnimationFrame(drawMap);
+  function setScreen(next) {
+    state.screen = next;
+    document.getElementById("screen-map").classList.toggle("active", next === "map");
+    document.getElementById("screen-game").classList.toggle("active", next === "game");
+    if (tg && tg.BackButton) {
+      try {
+        if (next === "game") tg.BackButton.show();
+        else tg.BackButton.hide();
+      } catch (_) {}
+    }
+    resizeCanvases();
+    if (next === "game") startLevel(state.selectedLevel);
+  }
+
+  document.getElementById("btn-back").addEventListener("click", goBack);
+  if (tg && tg.BackButton) {
+    try { tg.BackButton.onClick(goBack); } catch (_) {}
+  }
+
+  // Полноэкранный режим и подсказка поворота
+  async function enterLandscapeFullscreen() {
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock("landscape");
+      }
+    } catch (_) {}
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch (_) {}
+    resizeCanvases();
+  }
+
+  document.getElementById("btn-tip-ok").addEventListener("click", async () => {
+    document.getElementById("rotate-tip").classList.remove("show");
+    await enterLandscapeFullscreen();
+  });
+
+  document.getElementById("btn-fs").addEventListener("click", async () => {
+    if (document.fullscreenElement && document.exitFullscreen) {
+      try { await document.exitFullscreen(); } catch (_) {}
+      resizeCanvases();
+    } else {
+      await enterLandscapeFullscreen();
+    }
+  });
+
+  // Canvas размеры
+  const mapCanvas = document.getElementById("map-canvas");
+  const mapCtx = mapCanvas.getContext("2d");
+  const gameCanvas = document.getElementById("game-canvas");
+  const gameCtx = gameCanvas.getContext("2d");
+
+  function resizeCanvases() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    for (const c of [mapCanvas, gameCanvas]) {
+      const rect = c.getBoundingClientRect();
+      const w = Math.max(1, Math.floor(rect.width));
+      const h = Math.max(1, Math.floor(rect.height));
+      c.width = Math.floor(w * dpr);
+      c.height = Math.floor(h * dpr);
+      c.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+  }
+  window.addEventListener("resize", resizeCanvases);
+  window.addEventListener("orientationchange", () => setTimeout(resizeCanvases, 180));
+
+  // Координаты 50 узлов в виде созвездия/спирали
+  function getNodeCoords(levelNum, w, h) {
+    const cx = w * 0.5 + state.mapPan.x;
+    const cy = h * 0.54 + state.mapPan.y;
+    const idx = levelNum - 1;
+    const ring = Math.floor(idx / 10);
+    const pos = idx % 10;
+    const angle = (pos / 10) * Math.PI * 2 - Math.PI / 2 + ring * 0.25;
+    const base = Math.min(w, h);
+    const rx = base * (0.16 + ring * 0.075);
+    const ry = base * (0.14 + ring * 0.068);
+    return { x: cx + Math.cos(angle) * rx, y: cy + Math.sin(angle) * ry };
+  }
+
+  // Навигация и клик по карте
+  mapCanvas.addEventListener("pointerdown", (e) => {
+    state.mapPan.dragging = true;
+    state.mapPan.lastX = e.clientX;
+    state.mapPan.lastY = e.clientY;
+    mapCanvas.dataset.moved = "0";
+  });
+
+  window.addEventListener("pointermove", (e) => {
+    if (!state.mapPan.dragging || state.screen !== "map") return;
+    const dx = e.clientX - state.mapPan.lastX;
+    const dy = e.clientY - state.mapPan.lastY;
+    if (Math.hypot(dx, dy) > 5) mapCanvas.dataset.moved = "1";
+    state.mapPan.x = Math.max(-260, Math.min(260, state.mapPan.x + dx));
+    state.mapPan.y = Math.max(-260, Math.min(260, state.mapPan.y + dy));
+    state.mapPan.lastX = e.clientX;
+    state.mapPan.lastY = e.clientY;
+  });
+
+  window.addEventListener("pointerup", (e) => {
+    if (!state.mapPan.dragging) return;
+    const moved = mapCanvas.dataset.moved === "1";
+    state.mapPan.dragging = false;
+    if (moved || state.screen !== "map") return;
+
+    const rect = mapCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const w = rect.width;
+    const h = rect.height;
+
+    for (let i = 1; i <= TOTAL_LEVELS; i++) {
+      const p = getNodeCoords(i, w, h);
+      if (Math.hypot(x - p.x, y - p.y) <= 22) {
+        if (i > state.unlockedLevel) {
+          showToast(`Уровень ${i} закрыт — пройдите ${i - 1}`);
+          return;
+        }
+        state.selectedLevel = i;
+        state.anim.active = false;
+        state.anim.current = i;
+        saveState();
+        setScreen("game");
+        return;
+      }
+    }
+  });
+
+  function drawChubrik(ctx, x, y, radius = 12) {
+    const g = ctx.createLinearGradient(x, y - radius * 1.4, x, y + radius * 1.2);
+    g.addColorStop(0, "#7dd3fc");
+    g.addColorStop(1, "#2563eb");
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#e0f2fe";
+    ctx.stroke();
+
+    // Антенна
+    ctx.beginPath();
+    ctx.moveTo(x, y - radius);
+    ctx.lineTo(x, y - radius - 9);
+    ctx.strokeStyle = "#bae6fd";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y - radius - 11, 3, 0, Math.PI * 2);
+    ctx.fillStyle = "#fde047";
+    ctx.fill();
+  }
+
+  function drawMap() {
+    const w = mapCanvas.getBoundingClientRect().width;
+    const h = mapCanvas.getBoundingClientRect().height;
+    mapCtx.clearRect(0, 0, w, h);
+
+    // Линии связи 1..50
+    for (let i = 1; i < TOTAL_LEVELS; i++) {
+      const a = getNodeCoords(i, w, h);
+      const b = getNodeCoords(i + 1, w, h);
+      const open = i < state.unlockedLevel;
+      mapCtx.beginPath();
+      mapCtx.moveTo(a.x, a.y);
+      mapCtx.lineTo(b.x, b.y);
+      mapCtx.strokeStyle = open ? "#e0a94c" : "rgba(255,255,255,0.16)";
+      mapCtx.lineWidth = open ? 4 : 2;
+      mapCtx.stroke();
+    }
+
+    // Узлы
+    for (let i = 1; i <= TOTAL_LEVELS; i++) {
+      const p = getNodeCoords(i, w, h);
+      const open = i <= state.unlockedLevel;
+      const claimed = state.claimedLevels.has(i);
+
+      mapCtx.beginPath();
+      mapCtx.arc(p.x, p.y, 16, 0, Math.PI * 2);
+      mapCtx.fillStyle = !open ? "#3a332b" : (claimed ? "#2f7d57" : "#c98a2e");
+      mapCtx.fill();
+      mapCtx.lineWidth = i === state.selectedLevel ? 3 : 1.5;
+      mapCtx.strokeStyle = i === state.selectedLevel ? "#fff3c4" : "#16110a";
+      mapCtx.stroke();
+
+      mapCtx.fillStyle = "#fff";
+      mapCtx.font = "700 11px system-ui";
+      mapCtx.textAlign = "center";
+      mapCtx.textBaseline = "middle";
+      mapCtx.fillText(open ? String(i) : "🔒", p.x, p.y);
+    }
+
+    // Анимация перепрыгивания Чубрика на следующий уровень
+    let pos;
+    if (state.anim.active) {
+      state.anim.t = Math.min(1, state.anim.t + 0.025);
+      const t = state.anim.t;
+      const a = getNodeCoords(state.anim.from, w, h);
+      const b = getNodeCoords(state.anim.to, w, h);
+      const arc = Math.sin(t * Math.PI) * 38;
+      pos = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t - arc };
+      if (t >= 1) {
+        state.anim.active = false;
+        state.anim.current = state.anim.to;
+      }
+    } else {
+      pos = getNodeCoords(state.anim.current, w, h);
+    }
+    drawChubrik(mapCtx, pos.x, pos.y, 10);
+  }
+
+  // Игровой движок (50 уровней, все звёзды обязательны, рывок Dash)
+  const input = { left: false, right: false, jump: false, dash: false };
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "ArrowLeft" || e.code === "KeyA") input.left = true;
+    if (e.code === "ArrowRight" || e.code === "KeyD") input.right = true;
+    if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") input.jump = true;
+    if (e.code === "ShiftLeft" || e.code === "KeyK") triggerDash();
+  });
+  window.addEventListener("keyup", (e) => {
+    if (e.code === "ArrowLeft" || e.code === "KeyA") input.left = false;
+    if (e.code === "ArrowRight" || e.code === "KeyD") input.right = false;
+    if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") input.jump = false;
+  });
+
+  function bindHold(id, prop) {
+    const el = document.getElementById(id);
+    const on = (e) => { e.preventDefault(); input[prop] = true; };
+    const off = (e) => { e.preventDefault(); input[prop] = false; };
+    el.addEventListener("pointerdown", on);
+    el.addEventListener("pointerup", off);
+    el.addEventListener("pointercancel", off);
+    el.addEventListener("pointerleave", off);
+  }
+  bindHold("btn-left", "left");
+  bindHold("btn-right", "right");
+  bindHold("btn-jump", "jump");
+  document.getElementById("btn-dash").addEventListener("pointerdown", (e) => { e.preventDefault(); triggerDash(); });
+
+  let game = null;
+
+  function buildLevel(levelNum) {
+    const diff = 1 + (levelNum - 1) * 0.04;
+    const platforms = [
+      { x: 40, y: 310, w: 150, h: 20 },
+      { x: 240, y: 270, w: 130, h: 18 },
+      { x: 430, y: 230, w: 130, h: 18 },
+      { x: 620, y: 265, w: 140, h: 18 },
+      { x: 820, y: 215, w: 160, h: 20 },
+    ];
+    const stars = [
+      { x: 305, y: 225, taken: false },
+      { x: 495, y: 185, taken: false },
+      { x: 895, y: 170, taken: false },
+    ];
+    const spikes = [
+      { x: 560, y: 312, w: 48, h: 18 },
+    ];
+    const goal = { x: 920, y: 155, w: 42, h: 56 };
+    return { levelNum, diff, platforms, stars, spikes, goal };
+  }
+
+  function startLevel(levelNum) {
+    const lvl = buildLevel(levelNum);
+    game = {
+      lvl,
+      player: { x: 80, y: 260, vx: 0, vy: 0, r: 15, grounded: false, dashTimer: 0, dashCd: 0, facing: 1 },
+      cleared: false,
+    };
+  }
+
+  function triggerDash() {
+    if (!game || game.cleared) return;
+    const p = game.player;
+    if (p.dashCd <= 0) {
+      p.dashTimer = 10;
+      p.dashCd = 45;
+      p.vx = p.facing * 12.5;
+      p.vy = -1.5;
+    }
+  }
+
+  function onLevelCleared(levelNum) {
+    const firstTime = !state.claimedLevels.has(levelNum);
+    if (firstTime) {
+      state.claimedLevels.add(levelNum);
+      showToast(`Уровень ${levelNum} пройден! +0.5 ★`);
+    } else {
+      showToast(`Уровень ${levelNum} пройден повторно (награда уже получена)`);
+    }
+
+    const nextLvl = Math.min(TOTAL_LEVELS, levelNum + 1);
+    state.unlockedLevel = Math.max(state.unlockedLevel, nextLvl);
+    state.selectedLevel = nextLvl;
+    saveState(firstTime ? levelNum : null);
+
+    setScreen("map");
+    if (levelNum < TOTAL_LEVELS) {
+      state.anim.active = true;
+      state.anim.from = levelNum;
+      state.anim.to = nextLvl;
+      state.anim.t = 0;
+    }
+  }
+
+  function updateGame() {
+    if (!game || game.cleared) return;
+    const p = game.player;
+    const { platforms, stars, spikes, goal, levelNum } = game.lvl;
+
+    if (input.left) { p.vx = -4.6; p.facing = -1; }
+    else if (input.right) { p.vx = 4.6; p.facing = 1; }
+    else if (p.dashTimer <= 0) { p.vx *= 0.8; }
+
+    if (input.jump && p.grounded) {
+      p.vy = -10.6;
+      p.grounded = false;
+    }
+
+    if (p.dashTimer > 0) p.dashTimer--;
+    if (p.dashCd > 0) p.dashCd--;
+
+    p.vy = Math.min(13, p.vy + 0.55);
+    p.x += p.vx;
+    p.y += p.vy;
+
+    p.grounded = false;
+    for (const pl of platforms) {
+      if (p.x + p.r > pl.x && p.x - p.r < pl.x + pl.w &&
+          p.y + p.r >= pl.y && p.y + p.r <= pl.y + pl.h + Math.max(0, p.vy) && p.vy >= 0) {
+        p.y = pl.y - p.r;
+        p.vy = 0;
+        p.grounded = true;
+      }
+    }
+
+    for (const s of stars) {
+      if (!s.taken && Math.hypot(p.x - s.x, p.y - s.y) < p.r + 14) s.taken = true;
+    }
+
+    for (const sp of spikes) {
+      if (p.x + p.r * 0.7 > sp.x && p.x - p.r * 0.7 < sp.x + sp.w && p.y + p.r > sp.y) {
+        startLevel(levelNum);
+        return;
+      }
+    }
+
+    if (p.y > 460) {
+      startLevel(levelNum);
+      return;
+    }
+
+    const allStars = stars.every(s => s.taken);
+    if (allStars && Math.abs(p.x - goal.x) < 34 && Math.abs(p.y - goal.y) < 42) {
+      game.cleared = true;
+      onLevelCleared(levelNum);
+    }
+  }
+
+  function drawGame() {
+    const w = gameCanvas.getBoundingClientRect().width;
+    const h = gameCanvas.getBoundingClientRect().height;
+    gameCtx.clearRect(0, 0, w, h);
+    if (!game) return;
+
+    const scaleX = w / 1020;
+    const scaleY = h / 390;
+    const scale = Math.min(scaleX, scaleY);
+    const ox = (w - 1020 * scale) * 0.5;
+    const oy = (h - 390 * scale) * 0.5;
+
+    gameCtx.save();
+    gameCtx.translate(ox, oy);
+    gameCtx.scale(scale, scale);
+
+    // Платформы
+    for (const pl of game.lvl.platforms) {
+      gameCtx.fillStyle = "#5c4327";
+      gameCtx.fillRect(pl.x, pl.y, pl.w, pl.h);
+      gameCtx.strokeStyle = "#e0a94c";
+      gameCtx.lineWidth = 2;
+      gameCtx.strokeRect(pl.x, pl.y, pl.w, pl.h);
+    }
+
+    // Шипы
+    for (const sp of game.lvl.spikes) {
+      gameCtx.fillStyle = "#dc2626";
+      gameCtx.beginPath();
+      gameCtx.moveTo(sp.x, sp.y + sp.h);
+      gameCtx.lineTo(sp.x + sp.w * 0.5, sp.y);
+      gameCtx.lineTo(sp.x + sp.w, sp.y + sp.h);
+      gameCtx.closePath();
+      gameCtx.fill();
+    }
+
+    // Звёзды
+    for (const s of game.lvl.stars) {
+      if (s.taken) continue;
+      gameCtx.fillStyle = "#facc15";
+      gameCtx.beginPath();
+      gameCtx.arc(s.x, s.y, 11, 0, Math.PI * 2);
+      gameCtx.fill();
+    }
+
+    // Финиш
+    const g = game.lvl.goal;
+    const ready = game.lvl.stars.every(s => s.taken);
+    gameCtx.fillStyle = ready ? "rgba(47,125,87,0.75)" : "rgba(120,113,108,0.4)";
+    gameCtx.fillRect(g.x - g.w * 0.5, g.y - g.h * 0.5, g.w, g.h);
+    gameCtx.strokeStyle = ready ? "#4ade80" : "#a8a29e";
+    gameCtx.lineWidth = 2.5;
+    gameCtx.strokeRect(g.x - g.w * 0.5, g.y - g.h * 0.5, g.w, g.h);
+
+    // Чубрик
+    drawChubrik(gameCtx, game.player.x, game.player.y, game.player.r);
+
+    // Подсказка уровня
+    gameCtx.fillStyle = "#f7efe2";
+    gameCtx.font = "700 18px system-ui";
+    gameCtx.fillText(
+      `Уровень ${game.lvl.levelNum}/50 • Звёзды: ${game.lvl.stars.filter(s => s.taken).length}/${game.lvl.stars.length}`,
+      40,
+      78
+    );
+
+    gameCtx.restore();
+  }
+
+  function loop() {
+    if (state.screen === "map") {
+      drawMap();
+    } else {
+      updateGame();
+      drawGame();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  loadState();
+  updateHud();
+  resizeCanvases();
+  requestAnimationFrame(loop);
+})();
 </script>
 </body>
 </html>
