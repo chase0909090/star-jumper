@@ -32,7 +32,7 @@
 
     .topbar {
       position: fixed;
-      top: max(8px, env(safe-area-inset-top));
+      top: calc(max(8px, env(safe-area-inset-top)) + 36px);
       left: max(10px, env(safe-area-inset-left));
       right: max(10px, env(safe-area-inset-right));
       z-index: 30;
@@ -53,6 +53,7 @@
       font-weight: 700;
       font-size: 12px;
       cursor: pointer;
+      touch-action: manipulation;
       box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
       backdrop-filter: blur(8px);
     }
@@ -61,7 +62,7 @@
 
     .theme-bar {
       position: fixed;
-      top: calc(max(8px, env(safe-area-inset-top)) + 44px);
+      top: calc(max(8px, env(safe-area-inset-top)) + 80px);
       left: 50%;
       transform: translateX(-50%);
       z-index: 28;
@@ -169,7 +170,7 @@
 
     @media (orientation: landscape) {
       .pill { padding: 6px 10px; font-size: 11px; }
-      .theme-bar { top: 8px; }
+      .theme-bar { top: calc(max(8px, env(safe-area-inset-top)) + 44px); }
       .ctl-btn { width: 56px; height: 56px; font-size: 20px; }
     }
   </style>
@@ -325,6 +326,7 @@
     input.right = false;
     input.jumpHeld = false;
     input.jumpBuffer = 0;
+    state.mapPan.dragging = false;
     document.querySelectorAll(".ctl-btn.pressed").forEach((el) => el.classList.remove("pressed"));
   }
 
@@ -435,7 +437,14 @@
     document.getElementById("exit-modal").classList.remove("show");
   }
 
+  let lastBackTs = 0;
   function goBack() {
+    const now = Date.now();
+    if (now - lastBackTs < 220) return;
+    lastBackTs = now;
+
+    showToast("Назад: экран " + state.screen);
+
     const exitModal = document.getElementById("exit-modal");
     if (exitModal.classList.contains("show")) {
       closeExitModal();
@@ -468,7 +477,18 @@
     if (next === "game") startLevel(state.selectedLevel);
   }
 
-  document.getElementById("btn-back").addEventListener("click", goBack);
+  const btnBack = document.getElementById("btn-back");
+  btnBack.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    goBack();
+  }, { passive: false });
+  btnBack.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    goBack();
+  });
+
   document.getElementById("btn-save-exit").addEventListener("click", () => forceSaveAndClose(null));
   document.getElementById("btn-modal-save-exit").addEventListener("click", () => forceSaveAndClose(null));
   document.getElementById("btn-modal-cancel").addEventListener("click", closeExitModal);
@@ -554,7 +574,7 @@
     const col = row % 2 === 0 ? colInRow : (cols - 1 - colInRow);
 
     const padX = Math.max(66, w * 0.1);
-    const padY = Math.max(96, h * 0.22);
+    const padY = Math.max(116, h * 0.24);
     const spanX = Math.max(260, w - padX * 2);
     const spanY = Math.max(170, h - padY * 2);
 
