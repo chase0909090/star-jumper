@@ -233,6 +233,7 @@
   <div id="toast"></div>
 </div>
 
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
 (() => {
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
@@ -347,25 +348,27 @@
 
   function forceSaveAndClose(completedLevel = null) {
     const payload = saveLocalOnly();
+    const dataToSend = JSON.stringify({
+      action: "progress",
+      level: state.selectedLevel,
+      max_level: state.unlockedLevel,
+      completed_level: completedLevel,
+      claimed_levels: payload.claimedLevels,
+      stars: payload.balance,
+      theme: state.theme,
+    });
+
     if (tg && typeof tg.sendData === "function") {
       try {
-        tg.sendData(JSON.stringify({
-          action: "progress",
-          level: state.selectedLevel,
-          max_level: state.unlockedLevel,
-          completed_level: completedLevel,
-          claimed_levels: payload.claimedLevels,
-          stars: payload.balance,
-          theme: state.theme,
-        }));
-      } catch (_) {}
-    }
-    showToast("Сохраняем прогресс в бота...");
-    setTimeout(() => {
-      if (tg && typeof tg.close === "function") {
-        try { tg.close(); } catch (_) {}
+        tg.sendData(dataToSend);
+        showToast("Отправлено в бота! Закройте окно, если не закрылось.");
+        return;
+      } catch (err) {
+        showToast("Ошибка отправки: " + (err && err.message ? err.message : "sendData"));
+        return;
       }
-    }, 180);
+    }
+    showToast("Откройте игру через кнопку бота в Telegram");
   }
 
   function formatStars(count) {
@@ -399,7 +402,7 @@
     el.textContent = msg;
     el.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove("show"), 2100);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
   }
 
   function openExitModal() {
@@ -886,7 +889,7 @@
       state.claimedLevels.add(levelNum);
       showToast(`Уровень ${levelNum} пройден! +0.5 ★ (нажмите «Сохранить» для бота)`);
     } else {
-      showToast(`Повторное прохождение: награда уже получена`);
+      showToast("Повторное прохождение: награда уже получена");
     }
 
     const nextLvl = Math.min(TOTAL_LEVELS, levelNum + 1);
@@ -930,45 +933,39 @@
 
     p.grounded = false;
     for (const pl of platforms) {
-      if (p.x + p.r > pl.x && p.x - p.r < pl.x + pl.w &&
-          p.y + p.r >= pl.y && p.y + p.r <= pl.y + pl.h + Math.max(0, p.vy) + 4 && p.vy >= 0) {
-        p.y = pl.y - p.r;
-        p.vy = 0;
-        p.grounded = true;
-        if (pl.dx) p.x += pl.dx;
+      if (p.x + p.r > pl.x && p.x - p.r < pl.x + pl.w) {
+        if (p.vy >= 0 && p.y + p.r >= pl.y && p.y + p.r - p.vy <= pl.y + 14) {
+          p.y = pl.y - p.r;
+          p.vy = 0;
+          p.grounded = true;
+          p.x += pl.dx || 0;
+        }
       }
     }
 
     for (const s of stars) {
-      if (!s.taken && Math.hypot(p.x - s.x, p.y - s.y) < p.r + 16) s.taken = true;
+      if (!s.taken && Math.hypot(p.x - s.x, p.y - s.y) < p.r + 14) {
+        s.taken = true;
+      }
     }
 
     for (const sp of spikes) {
-      const sx = sp.platform ? sp.platform.x + sp.platform.w * 0.34 : sp.x;
-      if (p.x + p.r * 0.65 > sx && p.x - p.r * 0.65 < sx + sp.w && p.y + p.r > sp.y) {
+      const sx = sp.platform ? sp.platform.x + sp.platform.w * 0.35 : sp.x;
+      if (p.x + p.r * 0.65 > sx && p.x - p.r * 0.65 < sx + sp.w && p.y + p.r > sp.y + 4) {
         startLevel(levelNum);
         return;
       }
     }
 
-    if (p.y > 470) { startLevel(levelNum); return; }
-
-    const collected = stars.filter(s => s.taken).length;
-    if (Math.abs(p.x - goal.x) < 38 && Math.abs(p.y - goal.y) < 46) {
-      if (collected < stars.length) {
-        p.x = goal.x - 95;
-        p.vx = -6.5;
-        p.vy = -4.5;
-        game.lvl.warningTimer = 110;
-        game.lvl.warningText = `Собери все звёзды! (${collected}/${stars.length})`;
-        showToast(game.lvl.warningText);
-      } else {
-        game.cleared = true;
-        onLevelCleared(levelNum);
-      }
+    if (p.y > 540) {
+      startLevel(levelNum);
+      return;
     }
 
-    if (game.lvl.warningTimer > 0) game.lvl.warningTimer--;
+    if (Math.hypot(p.x - goal.x, p.y - goal.y) < 38) {
+      game.cleared = true;
+      onLevelCleared(levelNum);
+    }
   }
 
   function drawGame(time) {
@@ -976,99 +973,81 @@
     const w = rect.width;
     const h = rect.height;
     drawThemeBg(gameCtx, w, h, time);
-    if (!game) return;
 
-    const scale = Math.min(w / 1020, h / 410);
-    const ox = (w - 1020 * scale) * 0.5;
-    const oy = (h - 410 * scale) * 0.5;
+    if (!game) return;
+    const { platforms, stars, spikes, goal, levelNum } = game.lvl;
+    const p = game.player;
+
+    const scale = Math.min(w / 1020, h / 460);
+    const offsetX = (w - 1020 * scale) * 0.5;
+    const offsetY = (h - 460 * scale) * 0.5;
 
     gameCtx.save();
-    gameCtx.translate(ox, oy);
+    gameCtx.translate(offsetX, offsetY);
     gameCtx.scale(scale, scale);
 
-    for (const pl of game.lvl.platforms) {
-      gameCtx.fillStyle = "rgba(15, 23, 42, 0.82)";
+    for (const pl of platforms) {
+      gameCtx.fillStyle = pl.color;
       gameCtx.beginPath();
       gameCtx.roundRect(pl.x, pl.y, pl.w, pl.h, 8);
       gameCtx.fill();
-      gameCtx.strokeStyle = pl.color;
-      gameCtx.lineWidth = 3;
+      gameCtx.strokeStyle = "rgba(255,255,255,0.35)";
+      gameCtx.lineWidth = 1.5;
       gameCtx.stroke();
     }
 
-    for (const sp of game.lvl.spikes) {
-      const sx = sp.platform ? sp.platform.x + sp.platform.w * 0.34 : sp.x;
+    for (const sp of spikes) {
+      const sx = sp.platform ? sp.platform.x + sp.platform.w * 0.35 : sp.x;
       gameCtx.fillStyle = "#fb7185";
-      gameCtx.beginPath();
-      gameCtx.moveTo(sx, sp.y + sp.h);
-      gameCtx.lineTo(sx + sp.w * 0.5, sp.y);
-      gameCtx.lineTo(sx + sp.w, sp.y + sp.h);
-      gameCtx.closePath();
-      gameCtx.fill();
-    }
-
-    for (const s of game.lvl.stars) {
-      if (s.taken) continue;
-      const pulse = 1 + 0.14 * Math.sin(time * 0.008 + s.x);
-      gameCtx.save();
-      gameCtx.translate(s.x, s.y);
-      gameCtx.scale(pulse, pulse);
-      gameCtx.fillStyle = "#fde047";
-      gameCtx.beginPath();
-      for (let i = 0; i < 10; i++) {
-        const rad = i % 2 === 0 ? 14 : 6;
-        const a = (i * Math.PI) / 5 - Math.PI / 2;
-        if (i === 0) gameCtx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-        else gameCtx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      const count = 3;
+      const step = sp.w / count;
+      for (let i = 0; i < count; i++) {
+        gameCtx.beginPath();
+        gameCtx.moveTo(sx + i * step, sp.y + sp.h);
+        gameCtx.lineTo(sx + (i + 0.5) * step, sp.y);
+        gameCtx.lineTo(sx + (i + 1) * step, sp.y + sp.h);
+        gameCtx.closePath();
+        gameCtx.fill();
       }
-      gameCtx.closePath();
-      gameCtx.fill();
-      gameCtx.restore();
     }
 
-    const g = game.lvl.goal;
-    const collected = game.lvl.stars.filter(s => s.taken).length;
-    const ready = collected === game.lvl.stars.length;
-    gameCtx.fillStyle = ready ? "rgba(16, 185, 129, 0.35)" : "rgba(251, 113, 133, 0.24)";
-    gameCtx.strokeStyle = ready ? "#34d399" : "#fb7185";
-    gameCtx.lineWidth = 3;
+    for (const s of stars) {
+      if (s.taken) continue;
+      gameCtx.fillStyle = "#ffd166";
+      gameCtx.beginPath();
+      gameCtx.arc(s.x, s.y + Math.sin(time * 0.005 + s.x) * 4, 9, 0, Math.PI * 2);
+      gameCtx.fill();
+    }
+
+    gameCtx.fillStyle = "#34d399";
     gameCtx.beginPath();
-    gameCtx.roundRect(g.x - g.w * 0.5, g.y - g.h * 0.5, g.w, g.h, 14);
+    gameCtx.roundRect(goal.x - 16, goal.y - 16, 32, 48, 12);
     gameCtx.fill();
+    gameCtx.strokeStyle = "#fef08a";
+    gameCtx.lineWidth = 2;
     gameCtx.stroke();
 
-    drawChubrik(gameCtx, game.player.x, game.player.y, 0.96, time, game.player.facing, true);
+    drawChubrik(gameCtx, p.x, p.y, 0.92, time, p.facing, true);
 
-    gameCtx.fillStyle = "#fef08a";
-    gameCtx.font = "800 18px system-ui";
-    gameCtx.textAlign = "left";
-    gameCtx.fillText(`Уровень ${game.lvl.levelNum}/50 • ★ ${collected}/${game.lvl.stars.length}`, 36, 76);
-
-    if (game.lvl.warningTimer > 0) {
-      gameCtx.fillStyle = "rgba(15, 23, 42, 0.9)";
-      gameCtx.beginPath();
-      gameCtx.roundRect(300, 52, 420, 38, 10);
-      gameCtx.fill();
-      gameCtx.strokeStyle = "#fb7185";
-      gameCtx.lineWidth = 2;
-      gameCtx.stroke();
-      gameCtx.fillStyle = "#fda4af";
-      gameCtx.font = "800 16px system-ui";
-      gameCtx.textAlign = "center";
-      gameCtx.fillText(game.lvl.warningText, 510, 77);
-    }
+    gameCtx.fillStyle = "#f8fafc";
+    gameCtx.font = "800 16px system-ui";
+    gameCtx.fillText(`Уровень ${levelNum}`, 36, 48);
 
     gameCtx.restore();
   }
 
-  function loop(time = 0) {
-    if (state.screen === "map") drawMap(time);
-    else { updateGame(); drawGame(time); }
+  function loop(time) {
+    if (state.screen === "map") {
+      drawMap(time);
+    } else {
+      updateGame();
+      drawGame(time);
+    }
     requestAnimationFrame(loop);
   }
 
   loadState();
-  saveLocalOnly();
+  updateHud();
   resizeCanvases();
   requestAnimationFrame(loop);
 })();
