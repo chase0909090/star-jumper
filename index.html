@@ -1,747 +1,317 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Star Jumper — Чубрик</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
-    body {
-      background: radial-gradient(circle at 50% 0%, #1e1b4b 0%, #090d1a 58%, #04060d 100%);
-      color: #eef3ff;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: space-between;
-      min-height: 100vh;
-      overflow: hidden;
+    :root { --bg: #18130c; --panel: #251d12; --gold: #e0a94c; --text: #f7efe2; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text); font-family: system-ui, sans-serif;
     }
-    header {
-      width: 100%;
-      max-width: 740px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 10px 14px;
-      margin-top: 6px;
-      gap: 10px;
-      font-size: 13.5px;
-      background: rgba(12, 18, 38, 0.78);
-      backdrop-filter: blur(14px);
-      border: 1px solid rgba(125, 211, 252, 0.2);
-      border-radius: 16px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    #app { position: relative; width: 100vw; height: 100dvh; overflow: hidden; }
+    .screen { position: absolute; inset: 0; display: none; }
+    .screen.active { display: flex; flex-direction: column; }
+
+    /* Верхняя панель и надёжная кнопка Назад */
+    .topbar {
+      position: fixed; top: env(safe-area-inset-top, 8px); left: 12px; right: 12px;
+      z-index: 30; display: flex; justify-content: space-between; align-items: center; pointer-events: none;
     }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-weight: 700;
-      letter-spacing: 0.2px;
-      color: #bae6fd;
-      white-space: nowrap;
+    .topbar > * { pointer-events: auto; }
+    .btn {
+      background: var(--panel); color: var(--text); border: 1.5px solid var(--gold);
+      border-radius: 10px; padding: 8px 14px; font-weight: 700; cursor: pointer;
     }
-    .brand-dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: linear-gradient(135deg, #38bdf8, #facc15);
-      box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+
+    /* Карта уровней в стиле графа */
+    #map-canvas { width: 100%; height: 100%; display: block; touch-action: pan-x pan-y; }
+    #game-canvas { width: 100%; height: 100%; display: block; }
+
+    /* Подсказка поворота телефона */
+    #rotate-tip {
+      position: fixed; inset: 0; z-index: 50; display: none;
+      align-items: center; justify-content: center; background: rgba(12, 9, 5, 0.86); padding: 20px;
     }
-    .stats {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      align-items: center;
+    #rotate-tip.show { display: flex; }
+    .tip-card {
+      max-width: 360px; background: var(--panel); border: 2px solid var(--gold);
+      border-radius: 16px; padding: 20px; text-align: center;
     }
-    .pill {
-      background: rgba(30, 41, 59, 0.78);
-      border: 1px solid rgba(148, 163, 184, 0.22);
-      border-radius: 10px;
-      padding: 4px 9px;
-      white-space: nowrap;
+
+    /* Полноэкранная оптимизация при повороте в landscape */
+    @media (orientation: landscape) {
+      .topbar { top: 6px; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); }
+      .btn { padding: 6px 12px; font-size: 13px; }
     }
-    .pill strong { color: #fde047; }
-    .actions { display: flex; gap: 6px; }
-    button {
-      background: linear-gradient(135deg, #2563eb, #7c3aed);
-      color: #fff;
-      border: none;
-      border-radius: 10px;
-      padding: 7px 12px;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
-      transition: transform 0.12s ease, filter 0.12s ease;
-    }
-    button:hover { filter: brightness(1.08); }
-    button.secondary {
-      background: rgba(30, 41, 59, 0.9);
-      border: 1px solid rgba(125, 211, 252, 0.24);
-      box-shadow: none;
-    }
-    button:active { transform: scale(0.95); }
-    canvas {
-      background: #060913;
-      border-radius: 18px;
-      max-width: 96vw;
-      max-height: 67vh;
-      border: 1px solid rgba(125, 211, 252, 0.28);
-      box-shadow: 0 22px 55px rgba(0, 0, 0, 0.72), 0 0 38px rgba(56, 189, 248, 0.15);
-    }
-    .controls {
-      width: 100%;
-      max-width: 740px;
-      display: flex;
-      justify-content: space-between;
-      padding: 10px 14px 16px;
-      gap: 10px;
-    }
-    .pad { display: flex; gap: 8px; }
-    .ctrl-btn {
-      width: 64px;
-      height: 54px;
-      font-size: 20px;
-      border-radius: 14px;
-      background: rgba(15, 23, 42, 0.92);
-      border: 1px solid rgba(148, 163, 184, 0.26);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-    }
-    .ctrl-btn.dash {
-      width: 78px;
-      font-size: 13px;
-      font-weight: 700;
-      background: linear-gradient(135deg, #d97706, #db2777);
-    }
-    .ctrl-btn.jump {
-      width: 98px;
-      background: linear-gradient(135deg, #16a34a, #06b6d4);
-      box-shadow: 0 6px 20px rgba(6, 182, 212, 0.35);
-    }
-    #status {
-      position: fixed;
-      top: 68px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: rgba(10, 15, 32, 0.94);
-      border: 1px solid rgba(125, 211, 252, 0.42);
-      padding: 6px 16px;
-      border-radius: 999px;
-      font-size: 13px;
-      opacity: 0;
-      transition: opacity 0.2s;
-      pointer-events: none;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-      white-space: nowrap;
-    }
-    #status.show { opacity: 1; }
   </style>
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <span class="brand-dot"></span>
-      <span>Чубрик</span>
-    </div>
-    <div class="stats">
-      <div class="pill">Ур. <strong id="uiLevel">1</strong> / 50</div>
-      <div class="pill">★ <strong id="uiLevelStars">0/0</strong></div>
-      <div class="pill">Баланс: <strong id="uiStars">0</strong></div>
-    </div>
-    <div class="actions">
-      <button class="secondary" id="btnPrev">← Ур.</button>
-      <button class="secondary" id="btnNext">Ур. →</button>
-    </div>
-  </header>
-
-  <div id="status"></div>
-  <canvas id="game" width="720" height="420"></canvas>
-
-  <div class="controls">
-    <div class="pad">
-      <button class="ctrl-btn" id="btnLeft">◀</button>
-      <button class="ctrl-btn" id="btnRight">▶</button>
-    </div>
-    <div class="pad">
-      <button class="ctrl-btn dash" id="btnDash">DASH</button>
-      <button class="ctrl-btn jump" id="btnJump">ПРЫЖОК</button>
-    </div>
+<div id="app">
+  <div class="topbar">
+    <button id="btn-back" class="btn" type="button">← Назад</button>
+    <div id="hud-stats" class="btn" style="cursor:default;">★ 0 | Открыто: 1/50</div>
   </div>
 
-  <script>
-    (function () {
-      const TOTAL_LEVELS = 50;
-      const LEVEL_REWARD = 0.5;
-      const STORAGE_KEY = "star_jumper_save_v1";
-      const PET_NAME = "Чубрик";
+  <section id="screen-map" class="screen active">
+    <canvas id="map-canvas"></canvas>
+  </section>
 
-      const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-      if (tg) {
-        try { tg.ready(); tg.expand(); } catch (_) {}
-      }
+  <section id="screen-game" class="screen">
+    <canvas id="game-canvas"></canvas>
+  </section>
 
-      const canvas = document.getElementById("game");
-      const ctx = canvas.getContext("2d");
-      const uiLevel = document.getElementById("uiLevel");
-      const uiLevelStars = document.getElementById("uiLevelStars");
-      const uiStars = document.getElementById("uiStars");
-      const statusEl = document.getElementById("status");
+  <div id="rotate-tip" class="show">
+    <div class="tip-card">
+      <h3>Поверните телефон</h3>
+      <p>Для игры советуем повернуть телефон горизонтально — так удобнее и виден весь экран.</p>
+      <button id="btn-tip-ok" class="btn" type="button">Понятно, к уровням</button>
+    </div>
+  </div>
+</div>
 
-      function showError(msg) {
-        ctx.fillStyle = "#060913";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = "#f87171";
-        ctx.font = "14px system-ui, sans-serif";
-        ctx.fillText("Ошибка: " + String(msg).slice(0, 90), 16, 36);
-      }
+<script>
+const tg = window.Telegram?.WebApp;
+if (tg) {
+  tg.ready();
+  tg.expand();
+}
 
-      window.addEventListener("error", (e) => showError(e.message || "JS error"));
-      window.addEventListener("unhandledrejection", (e) => showError(e.reason || "Promise error"));
+const TOTAL_LEVELS = 50;
+const STORAGE_KEY = "star_jumper_chubrik_v2";
 
-      const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-      const roundHalf = (v) => Math.round(v * 2) / 2;
+const state = {
+  screen: "map", // "map" | "game"
+  modalOpen: false,
+  selectedLevel: 1,
+  unlockedLevel: 1,
+  claimedLevels: new Set(),
+  chubrikPos: { level: 1, animFrom: null, animTo: null, t: 1 },
+};
 
-      function fillRoundRect(x, y, w, h, r) {
-        const rad = Math.min(r, w / 2, h / 2);
-        ctx.beginPath();
-        ctx.moveTo(x + rad, y);
-        ctx.arcTo(x + w, y, x + w, y + h, rad);
-        ctx.arcTo(x + w, y + h, x, y + h, rad);
-        ctx.arcTo(x, y + h, x, y, rad);
-        ctx.arcTo(x, y, x + w, y, rad);
-        ctx.closePath();
-        ctx.fill();
-      }
+function loadState() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    state.claimedLevels = new Set((raw.claimedLevels || []).filter(n => n >= 1 && n <= TOTAL_LEVELS));
+    const maxClaimed = state.claimedLevels.size ? Math.max(...state.claimedLevels) : 0;
+    state.unlockedLevel = Math.min(TOTAL_LEVELS, Math.max(1, raw.unlockedLevel || 1, maxClaimed + 1));
+    state.selectedLevel = Math.min(state.unlockedLevel, raw.selectedLevel || state.unlockedLevel);
+    state.chubrikPos.level = state.selectedLevel;
+  } catch {}
+}
 
-      let saveData = { level: 1, stars: 0, unlocked: 1 };
-      let currentLevel = 1;
-      let levelData = null;
-      let statusTimer = null;
-      let shakeTime = 0;
+function saveState(completedLevel = null) {
+  const payload = {
+    unlockedLevel: state.unlockedLevel,
+    selectedLevel: state.selectedLevel,
+    claimedLevels: [...state.claimedLevels].sort((a, b) => a - b),
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  updateHud();
 
-      const particles = [];
-      const floatingTexts = [];
-      const trail = [];
-      const bgStars = Array.from({ length: 95 }, (_, i) => ({
-        x: (i * 113) % 1440,
-        y: (i * 67) % 380,
-        r: (i % 3) * 0.7 + 0.7,
-        speed: 0.1 + (i % 4) * 0.06,
-        phase: i * 0.6
-      }));
+  if (tg?.sendData) {
+    tg.sendData(JSON.stringify({
+      action: "progress",
+      level: state.selectedLevel,
+      max_level: state.unlockedLevel,
+      completed_level: completedLevel,
+      claimed_levels: payload.claimedLevels,
+      stars: payload.claimedLevels.length * 0.5,
+    }));
+  }
+}
 
-      const input = { left: false, right: false, jumpPressed: false, dashPressed: false };
-      const player = {
-        x: 40, y: 280, w: 28, h: 36,
-        vx: 0, vy: 0, facing: 1, runPhase: 0,
-        onGround: false, groundPlat: null,
-        dashTimer: 0, dashCooldown: 0
-      };
+function updateHud() {
+  const stars = (state.claimedLevels.size * 0.5).toFixed(1).replace(/\.0$/, "");
+  document.getElementById("hud-stats").textContent = `★ ${stars} | Открыто: ${state.unlockedLevel}/${TOTAL_LEVELS}`;
+}
 
-      function showStatus(text) {
-        statusEl.textContent = text;
-        statusEl.classList.add("show");
-        clearTimeout(statusTimer);
-        statusTimer = setTimeout(() => statusEl.classList.remove("show"), 1900);
-      }
+// Единая кнопка «Назад» (UI + Telegram BackButton)
+function goBack() {
+  const tip = document.getElementById("rotate-tip");
+  if (tip.classList.contains("show")) {
+    tip.classList.remove("show");
+    return;
+  }
+  if (state.screen === "game") {
+    setScreen("map");
+    return;
+  }
+  if (tg?.close) tg.close();
+}
 
-      function spawnParticles(x, y, color, count) {
-        for (let i = 0; i < count; i++) {
-          const a = Math.random() * Math.PI * 2;
-          const spd = 1.2 + Math.random() * 3.2;
-          particles.push({
-            x, y,
-            vx: Math.cos(a) * spd,
-            vy: Math.sin(a) * spd - 0.8,
-            life: 1,
-            decay: 0.025 + Math.random() * 0.03,
-            size: 2.2 + Math.random() * 3,
-            color
-          });
-        }
-      }
+function setScreen(next) {
+  state.screen = next;
+  document.getElementById("screen-map").classList.toggle("active", next === "map");
+  document.getElementById("screen-game").classList.toggle("active", next === "game");
+  if (tg?.BackButton) {
+    next === "game" ? tg.BackButton.show() : tg.BackButton.hide();
+  }
+  resizeCanvases();
+}
 
-      function spawnText(x, y, text, color) {
-        floatingTexts.push({ x, y, text, color, life: 1 });
-      }
+document.getElementById("btn-back").addEventListener("click", goBack);
+if (tg?.BackButton) tg.BackButton.onClick(goBack);
 
-      function loadLocalSave() {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (!raw) return;
-          const p = JSON.parse(raw);
-          saveData = {
-            level: clamp(Number(p.level) || 1, 1, TOTAL_LEVELS),
-            stars: Math.max(0, roundHalf(Number(p.stars) || 0)),
-            unlocked: clamp(Number(p.unlocked) || 1, 1, TOTAL_LEVELS)
-          };
-        } catch (_) {}
-      }
+// Подсказка поворота + попытка полноэкранного режима в landscape
+document.getElementById("btn-tip-ok").addEventListener("click", async () => {
+  document.getElementById("rotate-tip").classList.remove("show");
+  try {
+    if (screen.orientation?.lock) await screen.orientation.lock("landscape");
+  } catch {}
+  try {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      await document.documentElement.requestFullscreen();
+    }
+  } catch {}
+});
 
-      function syncCloudBackground() {
-        if (!tg || !tg.CloudStorage) return;
-        try {
-          tg.CloudStorage.getItem(STORAGE_KEY, (err, val) => {
-            if (err || !val) return;
-            try {
-              const c = JSON.parse(val);
-              const cLevel = clamp(Number(c.level) || 1, 1, TOTAL_LEVELS);
-              const cStars = Math.max(0, roundHalf(Number(c.stars) || 0));
-              saveData.level = Math.max(saveData.level, cLevel);
-              saveData.stars = Math.max(saveData.stars, cStars);
-              saveData.unlocked = Math.max(saveData.unlocked, saveData.level);
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
-              updateHud();
-            } catch (_) {}
-          });
-        } catch (_) {}
-      }
+// Координаты 50 узлов в виде спирально-сотовой карты (референс[cite: 8] в линейном порядке 1..50)
+function getNodeCoords(index, width, height) {
+  const cx = width * 0.5;
+  const cy = height * 0.52;
+  const i = index - 1;
+  const ring = Math.floor(i / 10);
+  const posInRing = i % 10;
+  const angle = (posInRing / 10) * Math.PI * 2 - Math.PI / 2 + ring * 0.22;
+  const rx = Math.min(width * 0.42, 140 + ring * Math.min(width, height) * 0.13);
+  const ry = Math.min(height * 0.38, 95 + ring * Math.min(width, height) * 0.11);
+  return { x: cx + Math.cos(angle) * rx, y: cy + Math.sin(angle) * ry };
+}
 
-      function persistSave(sendToBot) {
-        saveData.level = clamp(currentLevel, 1, TOTAL_LEVELS);
-        saveData.unlocked = Math.max(saveData.unlocked, saveData.level);
-        saveData.stars = roundHalf(saveData.stars);
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData)); } catch (_) {}
-        if (tg && tg.CloudStorage) {
-          try { tg.CloudStorage.setItem(STORAGE_KEY, JSON.stringify(saveData), () => {}); } catch (_) {}
-        }
-        if (sendToBot && tg && typeof tg.sendData === "function") {
-          try {
-            tg.sendData(JSON.stringify({ action: "progress", level: saveData.level, stars: saveData.stars }));
-          } catch (_) {}
-        }
-        updateHud();
-      }
+const mapCanvas = document.getElementById("map-canvas");
+const mapCtx = mapCanvas.getContext("2d");
 
-      function seededRandom(seed) {
-        let s = seed % 2147483647;
-        if (s <= 0) s += 2147483646;
-        return () => {
-          s = (s * 16807) % 2147483647;
-          return (s - 1) / 2147483646;
-        };
-      }
+function resizeCanvases() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  for (const c of [mapCanvas, document.getElementById("game-canvas")]) {
+    const rect = c.getBoundingClientRect();
+    c.width = Math.max(1, Math.floor(rect.width * dpr));
+    c.height = Math.max(1, Math.floor(rect.height * dpr));
+    c.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+}
+window.addEventListener("resize", resizeCanvases);
 
-      function buildLevel(num) {
-        const rand = seededRandom(num * 104729 + 7919);
-        const diff = (num - 1) / (TOTAL_LEVELS - 1);
-        const length = 1800 + num * 120;
-        const platforms = [
-          { x: 0, y: 340, w: 120, h: 22, type: "static", baseX: 0, baseY: 340, ampX: 0, ampY: 0, speed: 0, phase: 0, dx: 0, dy: 0, state: "ok", timer: 0 }
-        ];
+// Вызов при победе на уровне: без повторной награды + прыжок Чубрика к следующему узлу
+function onLevelCleared(levelNum) {
+  const firstTime = !state.claimedLevels.has(levelNum);
+  if (firstTime) {
+    state.claimedLevels.add(levelNum);
+  }
+  const prevUnlocked = state.unlockedLevel;
+  if (levelNum < TOTAL_LEVELS) {
+    state.unlockedLevel = Math.max(state.unlockedLevel, levelNum + 1);
+    state.selectedLevel = levelNum + 1;
+  }
+  saveState(firstTime ? levelNum : null);
 
-        let cursorX = 225;
-        let prevY = 330;
+  setScreen("map");
+  if (levelNum < TOTAL_LEVELS && state.unlockedLevel > prevUnlocked || levelNum < TOTAL_LEVELS) {
+    state.chubrikPos.animFrom = levelNum;
+    state.chubrikPos.animTo = levelNum + 1;
+    state.chubrikPos.t = 0;
+  }
+}
 
-        while (cursorX < length - 290) {
-          const w = clamp(92 - diff * 44 + rand() * 32, 46, 128);
-          const gap = 100 + diff * 64 + rand() * 45;
-          const y = clamp(prevY + (rand() * 144 - 72), 125, 355);
-          const roll = rand();
-          let type = "static", ampX = 0, ampY = 0, speed = 0;
+function drawMap(now) {
+  const w = mapCanvas.clientWidth;
+  const h = mapCanvas.clientHeight;
+  mapCtx.clearRect(0, 0, w, h);
 
-          if (roll < 0.25 + diff * 0.24) {
-            type = "fragile";
-          } else if (roll < 0.58 + diff * 0.34) {
-            if (num >= 3 && rand() < 0.46) {
-              type = "vertical";
-              ampY = 36 + diff * 48;
-              speed = 0.0024 + diff * 0.0028;
-            } else {
-              type = "horizontal";
-              ampX = 44 + diff * 64;
-              speed = 0.0024 + diff * 0.0029;
-            }
-          }
+  // Рёбра 1..50 + декоративные перемычки сетки
+  for (let i = 1; i < TOTAL_LEVELS; i++) {
+    const a = getNodeCoords(i, w, h);
+    const b = getNodeCoords(i + 1, w, h);
+    const unlockedEdge = i < state.unlockedLevel;
+    mapCtx.beginPath();
+    mapCtx.moveTo(a.x, a.y);
+    mapCtx.lineTo(b.x, b.y);
+    mapCtx.strokeStyle = unlockedEdge ? "#e0a94c" : "rgba(255,255,255,0.16)";
+    mapCtx.lineWidth = unlockedEdge ? 4 : 2;
+    mapCtx.stroke();
+  }
 
-          platforms.push({
-            x: cursorX, y, w, h: 20, type,
-            baseX: cursorX, baseY: y, ampX, ampY, speed,
-            phase: rand() * Math.PI * 2, dx: 0, dy: 0, state: "ok", timer: 0
-          });
-          cursorX += w + gap;
-          prevY = y;
-        }
+  // Узлы
+  for (let i = 1; i <= TOTAL_LEVELS; i++) {
+    const p = getNodeCoords(i, w, h);
+    const isUnlocked = i <= state.unlockedLevel;
+    const isClaimed = state.claimedLevels.has(i);
 
-        const goalX = length - 110;
-        const goalY = clamp(prevY - 68, 125, 290);
-        platforms.push({
-          x: goalX - 36, y: goalY + 52, w: 90, h: 22, type: "static",
-          baseX: goalX - 36, baseY: goalY + 52, ampX: 0, ampY: 0, speed: 0, phase: 0, dx: 0, dy: 0, state: "ok", timer: 0
-        });
+    mapCtx.beginPath();
+    mapCtx.arc(p.x, p.y, 16, 0, Math.PI * 2);
+    mapCtx.fillStyle = !isUnlocked ? "#3a352f" : (isClaimed ? "#2f7d57" : "#c98a2e");
+    mapCtx.fill();
+    mapCtx.lineWidth = i === state.selectedLevel ? 3 : 1.5;
+    mapCtx.strokeStyle = i === state.selectedLevel ? "#fff3c4" : "#18130c";
+    mapCtx.stroke();
 
-        const stars = [];
-        for (let i = 1; i < platforms.length - 1; i++) {
-          const p = platforms[i];
-          const offsets = p.w >= 98 ? [p.w * 0.28, p.w * 0.72] : [p.w * 0.5];
-          for (const offsetX of offsets) {
-            const offsetY = -36 - (i % 2 === 0 ? 12 : 0);
-            stars.push({ platIndex: i, offsetX, offsetY, x: p.x + offsetX, y: p.y + offsetY, collected: false });
-          }
-        }
+    mapCtx.fillStyle = "#fff";
+    mapCtx.font = "700 12px system-ui";
+    mapCtx.textAlign = "center";
+    mapCtx.textBaseline = "middle";
+    mapCtx.fillText(isUnlocked ? String(i) : "🔒", p.x, p.y);
+  }
 
-        const spikes = [];
-        if (num >= 2) {
-          const count = Math.min(26, 3 + Math.floor(num * 0.65));
-          for (let i = 0; i < count; i++) {
-            const pIdx = 1 + Math.floor(rand() * (platforms.length - 2));
-            const p = platforms[pIdx];
-            if (p && p.type !== "fragile" && p.w >= 64) {
-              const offsetX = clamp(p.w * 0.5, 16, p.w - 16);
-              spikes.push({ platIndex: pIdx, offsetX, x: p.x + offsetX, y: p.y, w: 22, h: 15 });
-            }
-          }
-        }
+  // Анимация прыжка Чубрика на следующий уровень
+  let cxPos;
+  if (state.chubrikPos.t < 1 && state.chubrikPos.animFrom && state.chubrikPos.animTo) {
+    state.chubrikPos.t = Math.min(1, state.chubrikPos.t + 0.025);
+    const t = state.chubrikPos.t;
+    const a = getNodeCoords(state.chubrikPos.animFrom, w, h);
+    const b = getNodeCoords(state.chubrikPos.animTo, w, h);
+    const arc = Math.sin(t * Math.PI) * 34;
+    cxPos = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t - arc };
+    if (t >= 1) state.chubrikPos.level = state.chubrikPos.animTo;
+  } else {
+    cxPos = getNodeCoords(state.chubrikPos.level, w, h);
+  }
 
-        const lasers = [];
-        if (num >= 2) {
-          const count = Math.min(14, 1 + Math.floor(num * 0.35));
-          for (let i = 0; i < count; i++) {
-            const pIdx = 2 + Math.floor(rand() * (platforms.length - 3));
-            const p = platforms[pIdx];
-            if (p) {
-              lasers.push({
-                platIndex: pIdx, offsetX: p.w * 0.5, x: p.x + p.w * 0.5, y: p.y, h: 62,
-                period: Math.max(1250, 2300 - diff * 950), phase: rand() * 2000, active: false
-              });
-            }
-          }
-        }
+  // Чубрик (синий градиент + антенна)
+  const grad = mapCtx.createLinearGradient(cxPos.x, cxPos.y - 16, cxPos.x, cxPos.y + 16);
+  grad.addColorStop(0, "#7dd3fc");
+  grad.addColorStop(1, "#2563eb");
+  mapCtx.beginPath();
+  mapCtx.arc(cxPos.x, cxPos.y, 11, 0, Math.PI * 2);
+  mapCtx.fillStyle = grad;
+  mapCtx.fill();
+  mapCtx.beginPath();
+  mapCtx.moveTo(cxPos.x, cxPos.y - 11);
+  mapCtx.lineTo(cxPos.x, cxPos.y - 21);
+  mapCtx.strokeStyle = "#bae6fd";
+  mapCtx.lineWidth = 2.5;
+  mapCtx.stroke();
 
-        return { length, platforms, stars, spikes, lasers, goal: { x: goalX, y: goalY, r: 22 }, cameraX: 0 };
-      }
+  requestAnimationFrame(drawMap);
+}
 
-      function updateHud() {
-        uiLevel.textContent = currentLevel;
-        uiStars.textContent = Number.isInteger(saveData.stars) ? saveData.stars : saveData.stars.toFixed(1);
-        if (levelData) {
-          const collected = levelData.stars.filter((s) => s.collected).length;
-          uiLevelStars.textContent = `${collected}/${levelData.stars.length}`;
-        }
-      }
+// Выбор только открытого уровня (закрытые не запускаются)
+mapCanvas.addEventListener("click", (e) => {
+  const rect = mapCanvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  const w = mapCanvas.clientWidth;
+  const h = mapCanvas.clientHeight;
 
-      function startLevel(num, savePos) {
-        currentLevel = clamp(num, 1, TOTAL_LEVELS);
-        levelData = buildLevel(currentLevel);
-        player.x = 40; player.y = 280;
-        player.vx = 0; player.vy = 0;
-        player.dashTimer = 0; player.dashCooldown = 0;
-        player.onGround = false; player.groundPlat = null;
-        trail.length = 0;
-        if (savePos) persistSave(false);
-        updateHud();
-        showStatus(`Уровень ${currentLevel} — собери все ★`);
-      }
+  for (let i = 1; i <= TOTAL_LEVELS; i++) {
+    const p = getNodeCoords(i, w, h);
+    if (Math.hypot(x - p.x, y - p.y) <= 20) {
+      if (i > state.unlockedLevel) return; // строгая блокировка 5 -> 6
+      state.selectedLevel = i;
+      state.chubrikPos.level = i;
+      saveState();
+      setScreen("game");
+      return;
+    }
+  }
+});
 
-      function update(now) {
-        for (const p of levelData.platforms) {
-          const prevX = p.x, prevY = p.y;
-          if (p.type === "horizontal") p.x = p.baseX + Math.sin(now * p.speed + p.phase) * p.ampX;
-          else if (p.type === "vertical") p.y = p.baseY + Math.sin(now * p.speed + p.phase) * p.ampY;
-          p.dx = p.x - prevX;
-          p.dy = p.y - prevY;
-          if (p.type === "fragile") {
-            if (p.state === "cracking" && ++p.timer >= 28) { p.state = "broken"; p.timer = 0; spawnParticles(p.x + p.w / 2, p.y, "#fb923c", 10); }
-            else if (p.state === "broken" && ++p.timer >= 150) { p.state = "ok"; p.timer = 0; }
-          }
-        }
-        for (const s of levelData.stars) { const p = levelData.platforms[s.platIndex]; if (p) { s.x = p.x + s.offsetX; s.y = p.y + s.offsetY; } }
-        for (const sp of levelData.spikes) { const p = levelData.platforms[sp.platIndex]; if (p) { sp.x = p.x + sp.offsetX; sp.y = p.y; } }
-        for (const l of levelData.lasers) {
-          const p = levelData.platforms[l.platIndex];
-          if (p) { l.x = p.x + l.offsetX; l.y = p.y; }
-          l.active = ((now + l.phase) % l.period) > l.period * 0.52;
-        }
-
-        if (player.dashCooldown > 0) player.dashCooldown--;
-        if (player.onGround && player.groundPlat && player.groundPlat.state !== "broken") {
-          player.x += player.groundPlat.dx;
-          player.y += player.groundPlat.dy;
-        }
-
-        if (input.dashPressed && player.dashCooldown === 0 && player.dashTimer === 0) {
-          player.dashTimer = 11;
-          player.dashCooldown = 55;
-          player.vx = player.facing * 13.5;
-          player.vy = 0;
-          shakeTime = 5;
-          spawnParticles(player.x + player.w / 2, player.y + player.h / 2, "#f472b6", 12);
-        }
-        input.dashPressed = false;
-
-        if (player.dashTimer > 0) {
-          player.dashTimer--;
-        } else {
-          if (input.left) { player.vx = Math.max(-5.8, player.vx - 0.8); player.facing = -1; }
-          else if (input.right) { player.vx = Math.min(5.8, player.vx + 0.8); player.facing = 1; }
-          else player.vx *= player.onGround ? 0.78 : 0.92;
-
-          if (input.jumpPressed && player.onGround) {
-            player.vy = -12.8;
-            player.onGround = false;
-            player.groundPlat = null;
-            spawnParticles(player.x + player.w / 2, player.y + player.h, "#7dd3fc", 10);
-          }
-          player.vy = Math.min(15, player.vy + 0.62);
-        }
-        input.jumpPressed = false;
-
-        if (player.onGround && Math.abs(player.vx) > 0.4) player.runPhase += Math.abs(player.vx) * 0.18;
-
-        const prevBottom = player.y + player.h;
-        player.x = Math.max(0, player.x + player.vx);
-        player.y += player.vy;
-
-        let landed = null;
-        for (const p of levelData.platforms) {
-          if (p.type === "fragile" && p.state === "broken") continue;
-          const withinX = player.x + player.w > p.x + 4 && player.x < p.x + p.w - 4;
-          const crossingTop = prevBottom <= p.y + Math.max(8, Math.abs(p.dy) + 4) && player.y + player.h >= p.y;
-          if (withinX && crossingTop && player.vy >= 0) {
-            player.y = p.y - player.h;
-            player.vy = 0;
-            landed = p;
-            if (p.type === "fragile" && p.state === "ok") p.state = "cracking";
-            break;
-          }
-        }
-        player.onGround = Boolean(landed);
-        player.groundPlat = landed;
-
-        for (const s of levelData.stars) {
-          if (!s.collected && Math.hypot(player.x + player.w / 2 - s.x, player.y + player.h / 2 - s.y) < 26) {
-            s.collected = true;
-            spawnParticles(s.x, s.y, "#facc15", 14);
-            updateHud();
-          }
-        }
-
-        for (const sp of levelData.spikes) {
-          if (player.x + player.w - 4 > sp.x - sp.w / 2 && player.x + 4 < sp.x + sp.w / 2 && player.y + player.h > sp.y - sp.h && player.y < sp.y) {
-            shakeTime = 12;
-            showStatus("Шипы! Рестарт");
-            startLevel(currentLevel, true);
-            return;
-          }
-        }
-
-        for (const l of levelData.lasers) {
-          if (l.active && player.x + player.w - 4 > l.x - 5 && player.x + 4 < l.x + 5 && player.y + player.h > l.y - l.h && player.y < l.y) {
-            shakeTime = 12;
-            showStatus("Лазер! Рестарт");
-            startLevel(currentLevel, true);
-            return;
-          }
-        }
-
-        if (player.y > canvas.height + 60) {
-          shakeTime = 10;
-          showStatus("Падение! Рестарт");
-          startLevel(currentLevel, true);
-          return;
-        }
-
-        const g = levelData.goal;
-        if (Math.hypot(player.x + player.w / 2 - g.x, player.y + player.h / 2 - g.y) < g.r + 22) {
-          const collected = levelData.stars.filter((s) => s.collected).length;
-          const total = levelData.stars.length;
-          if (collected < total) {
-            showStatus(`Не все ★ (${collected}/${total})! Заново`);
-            startLevel(currentLevel, true);
-            return;
-          }
-          saveData.stars = roundHalf(saveData.stars + LEVEL_REWARD);
-          spawnText(g.x, g.y - 18, "+0.5 ★", "#fde047");
-          currentLevel = currentLevel < TOTAL_LEVELS ? currentLevel + 1 : 1;
-          persistSave(true);
-          startLevel(currentLevel, true);
-          return;
-        }
-
-        const targetCam = clamp(player.x - canvas.width * 0.35, 0, Math.max(0, levelData.length - canvas.width));
-        levelData.cameraX += (targetCam - levelData.cameraX) * 0.12;
-
-        if (Math.abs(player.vx) > 0.7 || !player.onGround || player.dashTimer > 0) {
-          trail.push({ x: player.x + player.w / 2, y: player.y + player.h / 2, life: 0.7 });
-          if (trail.length > 14) trail.shift();
-        }
-        for (let i = trail.length - 1; i >= 0; i--) { trail[i].life -= 0.05; if (trail[i].life <= 0) trail.splice(i, 1); }
-        for (let i = particles.length - 1; i >= 0; i--) {
-          const pt = particles[i]; pt.x += pt.vx; pt.y += pt.vy; pt.vy += 0.12; pt.life -= pt.decay;
-          if (pt.life <= 0) particles.splice(i, 1);
-        }
-        for (let i = floatingTexts.length - 1; i >= 0; i--) {
-          const ft = floatingTexts[i]; ft.y -= 0.9; ft.life -= 0.02;
-          if (ft.life <= 0) floatingTexts.splice(i, 1);
-        }
-        if (shakeTime > 0) shakeTime--;
-      }
-
-      function draw(now) {
-        const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-        grad.addColorStop(0, "#050816");
-        grad.addColorStop(0.55, "#16113a");
-        grad.addColorStop(1, "#091326");
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        for (const st of bgStars) {
-          const sx = ((st.x - levelData.cameraX * st.speed) % canvas.width + canvas.width) % canvas.width;
-          ctx.globalAlpha = 0.35 + 0.6 * (0.5 + 0.5 * Math.sin(now * 0.003 + st.phase));
-          ctx.fillStyle = "#e2e8f0";
-          ctx.beginPath(); ctx.arc(sx, st.y, st.r, 0, Math.PI * 2); ctx.fill();
-        }
-        ctx.globalAlpha = 1;
-
-        ctx.save();
-        const sx = shakeTime > 0 ? (Math.random() - 0.5) * 8 : 0;
-        const sy = shakeTime > 0 ? (Math.random() - 0.5) * 8 : 0;
-        ctx.translate(-levelData.cameraX + sx, sy);
-
-        for (const p of levelData.platforms) {
-          if (p.type === "fragile" && p.state === "broken") {
-            ctx.strokeStyle = "rgba(251,146,60,0.35)"; ctx.setLineDash([5, 5]);
-            ctx.strokeRect(p.x, p.y, p.w, p.h); ctx.setLineDash([]);
-            continue;
-          }
-          ctx.fillStyle = p.type === "fragile" ? "#fb923c" : p.type === "static" ? "#3b82f6" : "#22d3ee";
-          fillRoundRect(p.x, p.y, p.w, p.h, 7);
-        }
-
-        for (const l of levelData.lasers) {
-          ctx.fillStyle = l.active ? "rgba(192,132,252,0.92)" : "rgba(192,132,252,0.18)";
-          ctx.fillRect(l.x - (l.active ? 4 : 2), l.y - l.h, l.active ? 8 : 4, l.h);
-        }
-
-        for (const sp of levelData.spikes) {
-          ctx.fillStyle = "#fb7185";
-          ctx.beginPath();
-          ctx.moveTo(sp.x - sp.w / 2, sp.y); ctx.lineTo(sp.x, sp.y - sp.h); ctx.lineTo(sp.x + sp.w / 2, sp.y);
-          ctx.closePath(); ctx.fill();
-        }
-
-        for (const s of levelData.stars) {
-          if (s.collected) continue;
-          const bob = Math.sin(now * 0.005 + s.x * 0.05) * 4;
-          ctx.fillStyle = "#fde047";
-          ctx.beginPath(); ctx.arc(s.x, s.y + bob, 8, 0, Math.PI * 2); ctx.fill();
-        }
-
-        const collected = levelData.stars.filter((s) => s.collected).length;
-        const allOk = collected >= levelData.stars.length;
-        const g = levelData.goal;
-        ctx.strokeStyle = allOk ? "#4ade80" : "#facc15";
-        ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2); ctx.stroke();
-        ctx.fillStyle = allOk ? "#4ade80" : "#facc15";
-        ctx.font = "bold 12px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(`★ ${collected}/${levelData.stars.length}`, g.x, g.y - g.r - 10);
-
-        for (const tr of trail) {
-          ctx.fillStyle = `rgba(125,211,252,${(tr.life * 0.4).toFixed(2)})`;
-          ctx.beginPath(); ctx.arc(tr.x, tr.y, 9 * tr.life, 0, Math.PI * 2); ctx.fill();
-        }
-
-        // Имя персонажа над головой
-        ctx.fillStyle = "rgba(224, 242, 254, 0.9)";
-        ctx.font = "600 11px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(PET_NAME, player.x + player.w / 2, player.y - 16);
-
-        // Антенна Чубрика
-        ctx.strokeStyle = "#7dd3fc";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(player.x + player.w / 2, player.y);
-        ctx.lineTo(player.x + player.w / 2 - player.facing * 4, player.y - 8);
-        ctx.stroke();
-        ctx.fillStyle = player.dashCooldown === 0 ? "#fde047" : "#64748b";
-        ctx.beginPath();
-        ctx.arc(player.x + player.w / 2 - player.facing * 4, player.y - 9, 3, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Тело Чубрика (цветной градиент, не белое)
-        const legSwing = player.onGround && Math.abs(player.vx) > 0.4 ? Math.sin(player.runPhase) * 4 : 0;
-        const plGrad = ctx.createLinearGradient(player.x, player.y, player.x, player.y + player.h);
-        plGrad.addColorStop(0, player.dashTimer > 0 ? "#f472b6" : "#38bdf8");
-        plGrad.addColorStop(1, player.dashTimer > 0 ? "#9333ea" : "#2563eb");
-        ctx.fillStyle = plGrad;
-        fillRoundRect(player.x, player.y, player.w, player.h - 4, 8);
-
-        // Ножки
-        ctx.fillStyle = "#0ea5e9";
-        fillRoundRect(player.x + 5 + legSwing * 0.5, player.y + player.h - 7, 6, 7, 3);
-        fillRoundRect(player.x + player.w - 11 - legSwing * 0.5, player.y + player.h - 7, 6, 7, 3);
-
-        // Глаза
-        ctx.fillStyle = "#0f172a";
-        const eo = player.facing * 5;
-        ctx.beginPath();
-        ctx.arc(player.x + player.w / 2 + eo - 4, player.y + 13, 2.6, 0, Math.PI * 2);
-        ctx.arc(player.x + player.w / 2 + eo + 4, player.y + 13, 2.6, 0, Math.PI * 2);
-        ctx.fill();
-
-        for (const pt of particles) {
-          ctx.globalAlpha = Math.max(0, pt.life);
-          ctx.fillStyle = pt.color;
-          ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); ctx.fill();
-        }
-        ctx.globalAlpha = 1;
-
-        for (const ft of floatingTexts) {
-          ctx.globalAlpha = Math.max(0, ft.life);
-          ctx.fillStyle = ft.color;
-          ctx.font = "bold 13px system-ui, sans-serif";
-          ctx.fillText(ft.text, ft.x, ft.y);
-        }
-        ctx.globalAlpha = 1;
-        ctx.restore();
-      }
-
-      function loop(now) {
-        try {
-          update(now || 0);
-          draw(now || 0);
-        } catch (err) {
-          showError(err && err.message ? err.message : err);
-          return;
-        }
-        requestAnimationFrame(loop);
-      }
-
-      window.addEventListener("keydown", (e) => {
-        if (e.code === "ArrowLeft" || e.code === "KeyA") input.left = true;
-        if (e.code === "ArrowRight" || e.code === "KeyD") input.right = true;
-        if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") input.jumpPressed = true;
-        if (e.code === "ShiftLeft" || e.code === "ShiftRight" || e.code === "KeyK") input.dashPressed = true;
-      });
-      window.addEventListener("keyup", (e) => {
-        if (e.code === "ArrowLeft" || e.code === "KeyA") input.left = false;
-        if (e.code === "ArrowRight" || e.code === "KeyD") input.right = false;
-      });
-
-      const bindHold = (id, key) => {
-        const el = document.getElementById(id);
-        el.addEventListener("pointerdown", () => { input[key] = true; });
-        el.addEventListener("pointerup", () => { input[key] = false; });
-        el.addEventListener("pointerleave", () => { input[key] = false; });
-      };
-      bindHold("btnLeft", "left");
-      bindHold("btnRight", "right");
-      document.getElementById("btnJump").addEventListener("pointerdown", () => { input.jumpPressed = true; });
-      document.getElementById("btnDash").addEventListener("pointerdown", () => { input.dashPressed = true; });
-      document.getElementById("btnPrev").addEventListener("click", () => startLevel(currentLevel - 1, true));
-      document.getElementById("btnNext").addEventListener("click", () => startLevel(currentLevel + 1, true));
-
-      loadLocalSave();
-      startLevel(saveData.level || 1, false);
-      syncCloudBackground();
-      requestAnimationFrame(loop);
-    })();
-  </script>
+loadState();
+updateHud();
+resizeCanvases();
+requestAnimationFrame(drawMap);
+</script>
 </body>
 </html>
