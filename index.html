@@ -59,7 +59,6 @@
     .pill:active { transform: scale(0.96); }
     .pill.info { border-color: var(--cyan); cursor: default; }
 
-    /* Панель выбора карты (Космос / Море / Неон / Закат) */
     .theme-bar {
       position: fixed;
       top: calc(max(8px, env(safe-area-inset-top)) + 44px);
@@ -122,19 +121,19 @@
     .ctl-btn.dash { border-color: var(--cyan); background: rgba(14, 116, 144, 0.9); }
     .ctl-btn:active { transform: scale(0.94); filter: brightness(1.2); }
 
-    #rotate-tip {
+    .modal-backdrop {
       position: fixed;
       inset: 0;
-      z-index: 50;
+      z-index: 55;
       display: none;
       align-items: center;
       justify-content: center;
       background: rgba(7, 10, 28, 0.9);
       padding: 18px;
     }
-    #rotate-tip.show { display: flex; }
+    .modal-backdrop.show { display: flex; }
     .tip-card {
-      max-width: 390px;
+      max-width: 410px;
       width: 100%;
       background: linear-gradient(160deg, #1d2966, #2b1952);
       border: 2px solid var(--gold);
@@ -145,13 +144,14 @@
     }
     .tip-card h2 { margin: 0 0 8px; font-size: 21px; color: var(--gold); }
     .tip-card p { margin: 0 0 16px; font-size: 14px; line-height: 1.45; }
+    .modal-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 
     #toast {
       position: fixed;
       bottom: 92px;
       left: 50%;
       transform: translateX(-50%) translateY(14px);
-      z-index: 40;
+      z-index: 60;
       background: rgba(18, 25, 64, 0.96);
       border: 1.5px solid var(--gold);
       color: #fff;
@@ -178,7 +178,8 @@
   <div class="topbar">
     <button id="btn-back" class="pill" type="button">← Назад</button>
     <div class="top-right">
-      <div id="hud-stats" class="pill info">★ 0 | 1/50 • Автосохр.</div>
+      <div id="hud-stats" class="pill info">★ 0 | 1/50</div>
+      <button id="btn-save-exit" class="pill" type="button">💾 Сохранить</button>
       <button id="btn-fs" class="pill" type="button">⛶ Экран</button>
     </div>
   </div>
@@ -209,11 +210,23 @@
     </div>
   </div>
 
-  <div id="rotate-tip" class="show">
+  <div id="rotate-tip" class="modal-backdrop show">
     <div class="tip-card">
       <h2>Поверните телефон</h2>
       <p>Для игры советуем повернуть телефон горизонтально — так удобнее и карта с уровнями займут весь экран.</p>
       <button id="btn-tip-ok" class="pill" type="button" style="padding:10px 20px;">Понятно, погнали</button>
+    </div>
+  </div>
+
+  <div id="exit-modal" class="modal-backdrop">
+    <div class="tip-card">
+      <h2>Сохранить перед выходом?</h2>
+      <p id="exit-summary">Баланс и открытые уровни отправятся в бота.</p>
+      <div class="modal-actions">
+        <button id="btn-modal-save-exit" class="pill" type="button">💾 Сохранить и выйти</button>
+        <button id="btn-modal-exit-only" class="pill" type="button" style="border-color:#94a3b8;">Просто выйти</button>
+        <button id="btn-modal-cancel" class="pill" type="button" style="border-color:#5ce1e6;">Отмена</button>
+      </div>
     </div>
   </div>
 
@@ -228,7 +241,7 @@
   }
 
   const TOTAL_LEVELS = 50;
-  const STORAGE_KEY = "star_jumper_chubrik_autosave_v1";
+  const STORAGE_KEY = "star_jumper_chubrik_save_v2";
   const userKey = tg && tg.initDataUnsafe && tg.initDataUnsafe.user
     ? `u_${tg.initDataUnsafe.user.id}`
     : "guest";
@@ -292,7 +305,6 @@
     claimedLevels: new Set(),
     mapPan: { x: 0, y: 0, dragging: false, lastX: 0, lastY: 0 },
     anim: { active: false, from: 1, to: 1, t: 1, current: 1 },
-    lastSaveLabel: "Автосохр.",
   };
 
   function readAllSaves() {
@@ -314,7 +326,7 @@
     } catch (_) {}
   }
 
-  function saveState(completedLevel = null, syncTg = false) {
+  function saveLocalOnly() {
     const claimedArr = [...state.claimedLevels].sort((a, b) => a - b);
     const payload = {
       unlockedLevel: state.unlockedLevel,
@@ -328,33 +340,33 @@
       const all = readAllSaves();
       all[userKey] = payload;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
-      sessionStorage.setItem(`${STORAGE_KEY}_${userKey}`, JSON.stringify(payload));
-      const d = new Date();
-      state.lastSaveLabel = `Сохр. ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
     } catch (_) {}
     updateHud();
+    return payload;
+  }
 
-    if (syncTg && tg && typeof tg.sendData === "function") {
+  function forceSaveAndClose(completedLevel = null) {
+    const payload = saveLocalOnly();
+    if (tg && typeof tg.sendData === "function") {
       try {
         tg.sendData(JSON.stringify({
           action: "progress",
           level: state.selectedLevel,
           max_level: state.unlockedLevel,
           completed_level: completedLevel,
-          claimed_levels: claimedArr,
+          claimed_levels: payload.claimedLevels,
           stars: payload.balance,
           theme: state.theme,
         }));
       } catch (_) {}
     }
+    showToast("Сохраняем прогресс в бота...");
+    setTimeout(() => {
+      if (tg && typeof tg.close === "function") {
+        try { tg.close(); } catch (_) {}
+      }
+    }, 180);
   }
-
-  // Автосохранение при уходе со вкладки / сворачивании Mini App
-  window.addEventListener("pagehide", () => saveState(null, true));
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) saveState(null, false);
-  });
-  setInterval(() => saveState(null, false), 15000);
 
   function formatStars(count) {
     const v = (count * 0.5).toFixed(1);
@@ -363,7 +375,7 @@
 
   function updateHud() {
     document.getElementById("hud-stats").textContent =
-      `★ ${formatStars(state.claimedLevels.size)} | ${state.selectedLevel}/50 • ${state.lastSaveLabel}`;
+      `★ ${formatStars(state.claimedLevels.size)} | ${state.selectedLevel}/50`;
   }
 
   function syncThemeButtons() {
@@ -377,7 +389,7 @@
     if (!btn) return;
     state.theme = btn.dataset.theme;
     syncThemeButtons();
-    saveState(null, false);
+    saveLocalOnly();
     showToast(`Карта: ${THEMES[state.theme].name}`);
   });
 
@@ -390,21 +402,33 @@
     toastTimer = setTimeout(() => el.classList.remove("show"), 2100);
   }
 
+  function openExitModal() {
+    document.getElementById("exit-summary").textContent =
+      `Баланс: ${formatStars(state.claimedLevels.size)} ★ • Открыто: ${state.unlockedLevel}/50. Нажмите «Сохранить и выйти», чтобы бот записал прогресс.`;
+    document.getElementById("exit-modal").classList.add("show");
+  }
+
+  function closeExitModal() {
+    document.getElementById("exit-modal").classList.remove("show");
+  }
+
   function goBack() {
+    const exitModal = document.getElementById("exit-modal");
+    if (exitModal.classList.contains("show")) {
+      closeExitModal();
+      return;
+    }
     const tip = document.getElementById("rotate-tip");
     if (tip.classList.contains("show")) {
       tip.classList.remove("show");
       return;
     }
     if (state.screen === "game") {
-      saveState(null, false);
+      saveLocalOnly();
       setScreen("map");
       return;
     }
-    saveState(null, true);
-    if (tg && typeof tg.close === "function") {
-      try { tg.close(); } catch (_) {}
-    }
+    openExitModal();
   }
 
   function setScreen(next) {
@@ -419,6 +443,15 @@
   }
 
   document.getElementById("btn-back").addEventListener("click", goBack);
+  document.getElementById("btn-save-exit").addEventListener("click", () => forceSaveAndClose(null));
+  document.getElementById("btn-modal-save-exit").addEventListener("click", () => forceSaveAndClose(null));
+  document.getElementById("btn-modal-cancel").addEventListener("click", closeExitModal);
+  document.getElementById("btn-modal-exit-only").addEventListener("click", () => {
+    closeExitModal();
+    if (tg && typeof tg.close === "function") {
+      try { tg.close(); } catch (_) {}
+    }
+  });
   if (tg && tg.BackButton) {
     try { tg.BackButton.onClick(goBack); } catch (_) {}
   }
@@ -642,7 +675,7 @@
         state.selectedLevel = i;
         state.anim.active = false;
         state.anim.current = i;
-        saveState(null, false);
+        saveLocalOnly();
         setScreen("game");
         return;
       }
@@ -851,7 +884,7 @@
     const firstTime = !state.claimedLevels.has(levelNum);
     if (firstTime) {
       state.claimedLevels.add(levelNum);
-      showToast(`Уровень ${levelNum} пройден! +0.5 ★ (автосохранено)`);
+      showToast(`Уровень ${levelNum} пройден! +0.5 ★ (нажмите «Сохранить» для бота)`);
     } else {
       showToast(`Повторное прохождение: награда уже получена`);
     }
@@ -859,7 +892,7 @@
     const nextLvl = Math.min(TOTAL_LEVELS, levelNum + 1);
     state.unlockedLevel = Math.max(state.unlockedLevel, nextLvl);
     state.selectedLevel = nextLvl;
-    saveState(firstTime ? levelNum : null, true);
+    saveLocalOnly();
 
     setScreen("map");
     if (levelNum < TOTAL_LEVELS) {
@@ -1035,7 +1068,7 @@
   }
 
   loadState();
-  saveState(null, false);
+  saveLocalOnly();
   resizeCanvases();
   requestAnimationFrame(loop);
 })();
