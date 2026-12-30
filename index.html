@@ -840,22 +840,32 @@
   bindHold("btn-jump", () => { input.jumpHeld = true; requestJump(); }, () => { input.jumpHeld = false; });
   bindHold("btn-dash", () => { triggerDash(); }, null);
 
+  function makeRng(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+
   function buildLevel(levelNum) {
     const t = THEMES[state.theme] || THEMES.space;
     const tier = Math.floor((levelNum - 1) / 10);
     const diff = Math.min(1, (levelNum - 1) / (TOTAL_LEVELS - 1));
     const c = (idx) => t.platforms[(idx + tier) % t.platforms.length];
+    const rng = makeRng(levelNum * 7919 + 1337);
 
-    const segCount = 14 + Math.min(10, Math.floor(levelNum / 5));
+    const archetype = levelNum % 5;
+    const segCount = 16 + Math.min(12, Math.floor(levelNum / 4)) + Math.floor(rng() * 3);
     const platforms = [];
 
     let curX = 35;
-    let curY = 320;
+    let curY = 310;
 
     platforms.push({
       x: curX,
       y: curY,
-      w: 150,
+      w: 120,
       h: 20,
       color: c(0),
       baseX: curX,
@@ -867,50 +877,86 @@
       dx: 0,
       dy: 0,
     });
-    curX += 150;
+    curX += 120;
 
     for (let i = 1; i < segCount; i++) {
       const isEnd = i === segCount - 1;
-      const gap = isEnd
-        ? 110 + diff * 45
-        : 82 + ((i * 37 + levelNum * 13) % 68) + diff * 34;
+      const r1 = rng();
+      const r2 = rng();
+      const r3 = rng();
 
-      const deltaY = ((i * 53 + levelNum * 19) % 130) - 65;
-      curY = Math.max(150, Math.min(345, curY + deltaY * (0.65 + diff * 0.35)));
+      let gap;
+      let deltaY;
+      let w;
+      let moveX = 0;
+      let moveY = 0;
+      let speed = 1.6 + diff * 1.9 + r3 * 0.9;
 
-      const w = isEnd
-        ? 190
-        : Math.max(54, 108 - diff * 38 - ((i + levelNum) % 3) * 8);
+      if (archetype === 1) {
+        gap = 78 + r1 * 62 + diff * 34;
+        deltaY = -45 - r2 * 52 + (i % 4 === 0 ? 95 : 0);
+        w = Math.max(46, 88 - diff * 32 - r3 * 22);
+        moveX = (i % 2 === 0 ? 1 : -1) * (24 + diff * 36 + r1 * 18);
+      } else if (archetype === 2) {
+        gap = 86 + r1 * 68 + diff * 38;
+        deltaY = (r2 - 0.5) * 155;
+        w = Math.max(50, 94 - diff * 34 - r3 * 20);
+        moveY = 26 + diff * 36 + r2 * 22;
+        moveX = r1 > 0.55 ? (20 + diff * 26) : 0;
+      } else if (archetype === 3) {
+        const isDashGap = i % 3 === 0;
+        gap = isDashGap ? 155 + r1 * 55 + diff * 45 : 74 + r1 * 42;
+        deltaY = (r2 - 0.5) * 90;
+        w = isDashGap ? Math.max(66, 102 - diff * 24) : Math.max(44, 78 - diff * 28);
+        moveX = !isDashGap && r3 > 0.5 ? (28 + diff * 32) : 0;
+      } else if (archetype === 4) {
+        const dir = (i % 2 === 0 ? -1 : 1);
+        gap = 72 + r1 * 56 + diff * 36;
+        deltaY = dir * (68 + r2 * 54);
+        w = Math.max(44, 82 - diff * 30 - r3 * 18);
+        moveX = (r1 > 0.4 ? 1 : 0) * (22 + diff * 30);
+        moveY = (r2 > 0.65 ? 1 : 0) * (16 + diff * 20);
+      } else {
+        gap = 92 + r1 * 72 + diff * 42;
+        deltaY = (r2 - 0.5) * 140;
+        w = isEnd ? 150 : Math.max(40, 74 - diff * 28 - r3 * 16);
+        moveX = (i % 2 === 0 ? 1 : -1) * (32 + diff * 42);
+        moveY = (i % 3 === 0 ? 1 : 0) * (22 + diff * 26);
+        speed *= 1.25;
+      }
 
-      const canMoveX = !isEnd && i > 1 && ((i + levelNum) % 2 === 0 || diff > 0.45);
-      const canMoveY = !isEnd && i > 2 && diff > 0.25 && (i % 3 === 0);
+      if (isEnd) {
+        gap = 125 + diff * 50;
+        deltaY = (r2 - 0.5) * 50;
+        w = 155;
+        moveX = 0;
+        moveY = 0;
+      }
 
-      const moveX = canMoveX ? 26 + diff * 34 : 0;
-      const moveY = canMoveY ? 18 + diff * 24 : 0;
-      const speed = 1.35 + diff * 1.45 + ((i % 3) * 0.18);
+      curY = Math.max(135, Math.min(352, curY + deltaY));
+      const x = curX + gap;
 
-      const pl = {
-        x: curX + gap,
+      platforms.push({
+        x,
         y: curY,
         w,
-        h: isEnd ? 22 : 18,
-        color: c(i),
-        baseX: curX + gap,
+        h: isEnd ? 22 : 17,
+        color: c(i + archetype),
+        baseX: x,
         baseY: curY,
         moveX,
         moveY,
         speed,
-        phase: i * 0.9 + levelNum * 0.3,
+        phase: rng() * Math.PI * 2,
         dx: 0,
         dy: 0,
-      };
-      platforms.push(pl);
-      curX = pl.x + pl.w;
+      });
+      curX = x + w;
     }
 
-    currentWorldW = curX + 90;
+    currentWorldW = curX + 110;
 
-    const starCount = Math.min(7, 4 + Math.floor(levelNum / 12));
+    const starCount = Math.min(8, 4 + Math.floor(levelNum / 10));
     const stars = [];
     for (let s = 0; s < starCount; s++) {
       const idx = Math.min(
@@ -918,10 +964,11 @@
         1 + Math.floor(((s + 0.5) / starCount) * (platforms.length - 2))
       );
       const pl = platforms[idx];
+      const risky = s % 2 === 1 && diff > 0.25;
       stars.push({
         platform: pl,
-        offsetX: pl.w * 0.5,
-        offsetY: -46 - (s % 2) * 18,
+        offsetX: pl.w * (risky ? 0.65 : 0.45),
+        offsetY: risky ? -64 : -42 - (rng() * 14),
         taken: false,
       });
     }
@@ -929,31 +976,37 @@
     const spikes = [];
     for (let i = 2; i < platforms.length - 1; i++) {
       const pl = platforms[i];
-      if (pl.w < 68) continue;
-      const density = 0.42 + diff * 0.42;
-      const hash = (((i * 29 + levelNum * 17) % 100) / 100);
-      if (hash < density) {
-        const sw = Math.min(28, Math.max(16, pl.w * (0.22 + diff * 0.12)));
-        spikes.push({
-          platform: pl,
-          offsetX: pl.w * (0.35 + ((i % 3) * 0.15)),
-          w: sw,
-          h: 15,
-        });
+      if (pl.w < 52) continue;
+      const density = Math.min(0.95, 0.58 + diff * 0.35 + (archetype === 0 ? 0.1 : 0));
+      if (rng() < density) {
+        const sw = Math.min(34, Math.max(16, pl.w * (0.28 + diff * 0.16)));
+        const count = (pl.w > 95 && diff > 0.5 && rng() > 0.55) ? 2 : 1;
+        for (let k = 0; k < count; k++) {
+          const offsetX = count === 1
+            ? pl.w * (0.3 + rng() * 0.4)
+            : pl.w * (0.28 + k * 0.44);
+          spikes.push({
+            platform: pl,
+            offsetX,
+            w: sw / count,
+            h: 16 + Math.min(5, tier),
+          });
+        }
       }
     }
 
     const lastPl = platforms[platforms.length - 1];
     const goal = {
       platform: lastPl,
-      offsetX: lastPl.w - 64,
+      offsetX: lastPl.w - 58,
       offsetY: -62,
-      w: 48,
+      w: 44,
       h: 62,
     };
 
     return {
       levelNum,
+      archetype,
       platforms,
       stars,
       spikes,
@@ -993,8 +1046,8 @@
     const p = game.player;
     if (p.dashCd <= 0) {
       p.dashTimer = 0.17;
-      p.dashCd = 0.68;
-      p.vx = p.facing * 760;
+      p.dashCd = 0.82;
+      p.vx = p.facing * 790;
       p.vy = -80;
     }
   }
@@ -1054,8 +1107,8 @@
     if (p.dashTimer > 0) {
       p.dashTimer = Math.max(0, p.dashTimer - dt);
     } else {
-      const targetVx = moveDir * 320;
-      const accel = p.grounded ? 2700 : 1900;
+      const targetVx = moveDir * 345;
+      const accel = p.grounded ? 2800 : 2000;
       if (p.vx < targetVx) p.vx = Math.min(targetVx, p.vx + accel * dt);
       else if (p.vx > targetVx) p.vx = Math.max(targetVx, p.vx - accel * dt);
     }
@@ -1066,7 +1119,7 @@
     else p.coyote = Math.max(0, p.coyote - dt);
 
     if (input.jumpBuffer > 0 && p.coyote > 0) {
-      p.vy = -595;
+      p.vy = -610;
       p.grounded = false;
       p.standPl = null;
       p.coyote = 0;
@@ -1074,11 +1127,11 @@
     }
 
     if (!input.jumpHeld && p.vy < -220 && p.dashTimer <= 0) {
-      p.vy += 1250 * dt;
+      p.vy += 1350 * dt;
     }
 
-    const gravity = p.dashTimer > 0 ? 110 : 1520;
-    p.vy = Math.min(860, p.vy + gravity * dt);
+    const gravity = p.dashTimer > 0 ? 110 : 1680;
+    p.vy = Math.min(900, p.vy + gravity * dt);
 
     const prevBottom = p.y + 18;
     p.x += p.vx * dt;
